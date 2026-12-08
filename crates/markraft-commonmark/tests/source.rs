@@ -445,6 +445,80 @@ fn an_empty_paragraph_inserted_between_blocks_adds_nothing() {
     assert_eq!(source.render(&schema, &lifted).unwrap(), original);
 }
 
+/// A line between two blocks, emptied on its way out, has no line in the
+/// file: it is written as gone, with the gap it took, so no blank line is left
+/// over. Lists it parts that a reader reads as one — of one kind and marker,
+/// whatever number the second starts at and however either is spaced — are
+/// one list in the file, as the editor joins them once the line goes. An
+/// indented code block that would read as more of a list before it is
+/// written fenced. Typing on the line again parts the blocks as before.
+#[test]
+fn a_line_emptied_between_two_blocks_saves_as_gone() {
+    let schema = commonmark_schema();
+    for (original, gone, retyped) in [
+        ("a\n\nstuck line\n\nb\n", "a\n\nb\n", None),
+        (
+            "- one\n- two\n\nstuck line\n\n- three\n- four\n",
+            "- one\n- two\n- three\n- four\n",
+            None,
+        ),
+        (
+            "1. one\n2. two\n\nstuck line\n\n1. three\n2. four\n",
+            "1. one\n2. two\n3. three\n4. four\n",
+            None,
+        ),
+        (
+            "1. one\n2. two\n\nstuck line\n\n3. three\n4. four\n",
+            "1. one\n2. two\n3. three\n4. four\n",
+            None,
+        ),
+        (
+            "- one\n- two\n\nstuck line\n\n- three\n\n- four\n",
+            "- one\n- two\n\n- three\n\n- four\n",
+            None,
+        ),
+        (
+            "> - one\n> - two\n>\n> stuck line\n>\n> - three\n> - four\n",
+            "> - one\n> - two\n> - three\n> - four\n",
+            None,
+        ),
+        (
+            "- one\n- two\n\nstuck line\n\n    code\n",
+            "- one\n- two\n\n```\ncode\n```\n",
+            Some("- one\n- two\n\nx\n\n```\ncode\n```\n"),
+        ),
+    ] {
+        let track = SourceTrack::new(SourceDocument::parse(&schema, original).unwrap());
+        let read = track.origin().document().clone();
+        let path: &[usize] = if original.starts_with('>') { &[0] } else { &[] };
+        let emptied = edit_children(&read, path, &|children| children[1] = empty_paragraph());
+        assert_eq!(
+            track.write(&schema, &emptied).unwrap(),
+            gone,
+            "{original:?}"
+        );
+        assert_eq!(track.save(&schema, &emptied).unwrap(), gone, "{original:?}");
+        let taken_out = markraft_commonmark::source::without_empty_paragraphs(&schema, &emptied);
+        assert_eq!(
+            track.write(&schema, &taken_out).unwrap(),
+            gone,
+            "{original:?}"
+        );
+        let typed = edit_children(&read, path, &|children| {
+            let line = children[1].clone();
+            children[1] = line.copy(markraft_core::Fragment::from_node(
+                line.child(0).with_text("x"),
+            ));
+        });
+        let expected = retyped.map_or_else(|| original.replace("stuck line", "x"), str::to_owned);
+        assert_eq!(
+            track.write(&schema, &typed).unwrap(),
+            expected,
+            "{original:?}"
+        );
+    }
+}
+
 /// A link reference definition is a block of the document, kept verbatim, so
 /// an edit that removes it removes it on purpose.
 #[test]

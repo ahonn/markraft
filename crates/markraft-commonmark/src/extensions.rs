@@ -76,8 +76,8 @@ use markraft_core::commands::{
 };
 use markraft_core::kind::TABLE_ALIGNMENTS_ATTR;
 use markraft_core::{
-    Attrs, Change, ChangeRange, Extension, Fragment, MarkSet, Markup, Node, NodeTypeId, Schema,
-    Slice, Token, TrackMode, attrs,
+    Attrs, Change, ChangeRange, Extension, Fragment, MarkSet, Markup, Node, Schema, Slice, Token,
+    TrackMode, attrs,
     corrections::{Correction, CorrectionContext, corrections, fill_required_content},
 };
 
@@ -176,29 +176,73 @@ pub fn commonmark_corrections(schema: &Schema) -> Vec<Correction> {
     out
 }
 
-/// Join two sibling lists that a reader would read as one.
+/// The attributes of the one list a reader reads `first` and `second` as when
+/// nothing parts them, or `None` when it reads two lists.
+///
+/// A list goes on through a sibling of its kind written with the same bullet
+/// or the same delimiter. The number the second starts at is not read, and
+/// the joined list is loose when either part was.
+pub(crate) fn joined_list_attrs(schema: &Schema, first: &Node, second: &Node) -> Option<Attrs> {
+    // What the reader does not read where two lists meet.
+    const UNREAD: [&str; 3] = ["tight", "start", "same_ordinal"];
+    let is_list = [md::BULLET_LIST, md::ORDERED_LIST]
+        .iter()
+        .any(|name| schema.node_id(name) == Some(first.type_id()));
+    let read = |node: &Node| {
+        node.attrs()
+            .iter()
+            .filter(|(name, _)| !UNREAD.contains(name))
+            .map(|(name, value)| (name.to_owned(), value.clone()))
+            .collect::<Vec<_>>()
+    };
+    if !is_list || first.type_id() != second.type_id() || read(first) != read(second) {
+        return None;
+    }
+    let flag = |node: &Node, name: &str| node.attrs().get(name).and_then(|value| value.as_bool());
+    let mut attrs = first.attrs().clone();
+    for name in ["tight", "same_ordinal"] {
+        if let (Some(a), Some(b)) = (flag(first, name), flag(second, name)) {
+            attrs = attrs.with(name, a && b);
+        }
+    }
+    Some(attrs)
+}
+
+/// Join two sibling lists that a reader would read as one; see
+/// [`joined_list_attrs`].
 ///
 /// Only one pair per round: two merges of neighbouring pairs would overlap, and
 /// the correction loop runs to a fixed point anyway.
 fn merge_adjacent_lists(cx: &markraft_core::corrections::CorrectionContext<'_>) -> Vec<Change> {
-    let list_types = [md::BULLET_LIST, md::ORDERED_LIST];
     let schema = cx.start_state.schema();
-    let ids: Vec<NodeTypeId> = list_types
-        .iter()
-        .filter_map(|name| schema.node_id(name))
-        .collect();
     let mut pos = cx.content_start;
-    let mut previous: Option<&Node> = None;
+    let mut previous: Option<(&Node, usize)> = None;
     for child in cx.node.children() {
-        if let Some(previous) = previous
-            && ids.contains(&child.type_id())
-            && previous.type_id() == child.type_id()
-            && previous.attrs() == child.attrs()
+        if let Some((first, at)) = previous
+            && let Some(attrs) = joined_list_attrs(schema, first, child)
         {
-            return vec![Change::delete(pos - 1, pos + 1)];
+            let markup = Markup::with_attrs(first.type_id(), attrs.clone());
+            let mut changes = Vec::with_capacity(3);
+            if *first.attrs() != attrs {
+                changes.push(Change::replace(
+                    at,
+                    at + 1,
+                    Slice::from_tokens(&[Token::Open(markup.clone())]),
+                ));
+            }
+            changes.push(Change::delete(pos - 1, pos + 1));
+            if *child.attrs() != attrs {
+                let close = pos + child.node_size() - 1;
+                changes.push(Change::replace(
+                    close,
+                    close + 1,
+                    Slice::from_tokens(&[Token::Close(markup)]),
+                ));
+            }
+            return changes;
         }
+        previous = Some((child, pos));
         pos += child.node_size();
-        previous = Some(child);
     }
     Vec::new()
 }

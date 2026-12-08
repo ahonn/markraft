@@ -323,3 +323,91 @@ fn a_quote_nested_thousands_deep_opens_and_saves(cx: &mut TestAppContext) {
     );
     assert_eq!(text.matches('>').count(), 10_000);
 }
+
+// A line between two lists can be emptied and then taken out with Backspace,
+// which joins the lists. While the line is empty the file holds the joined
+// list, which is what it reads as without the line.
+#[gpui::test]
+fn backspace_takes_out_a_line_between_two_lists(cx: &mut TestAppContext) {
+    let source = "- one\n- two\n\nstuck line\n\n- three\n- four\n";
+    let joined = "- one\n- two\n- three\n- four";
+    let mut h = open_with(cx, &[("n.md", source)], |_| {});
+    // The end of "stuck line": the first list's tokens take 17 positions.
+    h.select(27, 27);
+    for _ in 0.."stuck line".len() {
+        h.keys("backspace");
+    }
+    assert_eq!(h.notices(), Vec::<String>::new());
+    assert_eq!(h.markdown(), "- one\n- two\n\n- three\n- four");
+    h.save();
+    assert_eq!(h.error(), None);
+    assert_eq!(h.stored("n.md"), format!("{joined}\n"));
+    h.keys("backspace");
+    assert_eq!(h.notices(), Vec::<String>::new());
+    assert_eq!(h.markdown(), joined);
+    h.type_text("!");
+    assert_eq!(h.markdown(), "- one\n- two!\n- three\n- four");
+    h.assert_round_trip("taking out a line between two lists");
+}
+
+// A line between two blocks, emptied with Backspace and then taken out, is
+// written as gone at once: it has no line of its own, and the gap it took
+// goes with it, so no blank line is left over. Blocks that a reader reads as
+// one once nothing parts them — lists of one kind and marker, whatever number
+// the second starts at, tight or loose — are joined; an indented code block
+// that would read as more of the list before it is written fenced.
+#[gpui::test]
+fn a_line_between_two_blocks_goes_whole(cx: &mut TestAppContext) {
+    let cases: &[(&str, &str)] = &[
+        ("a\n\nstuck\n\nb\n", "a\n\nb\n"),
+        ("> a\n\nstuck\n\n> b\n", "> a\n\n> b\n"),
+        (
+            "| a |\n| - |\n\nstuck\n\n| b |\n| - |\n",
+            "| a |\n| - |\n\n| b |\n| - |\n",
+        ),
+        ("a\n\nstuck\n\n---\n", "a\n\n---\n"),
+        ("- a\n\nstuck\n\n* b\n", "- a\n\n* b\n"),
+        ("1. a\n2. b\n\nstuck\n\n3. c\n", "1. a\n2. b\n3. c\n"),
+        ("1. a\n2. b\n\nstuck\n\n5. c\n", "1. a\n2. b\n3. c\n"),
+        (
+            "- a\n- b\n\nstuck\n\n- c\n\n- d\n",
+            "- a\n- b\n\n- c\n\n- d\n",
+        ),
+        (
+            "- a\n- b\n\nstuck\n\n    code\n",
+            "- a\n- b\n\n```\ncode\n```\n",
+        ),
+        ("> 1. a\n>\n> stuck\n>\n> 2. b\n", "> 1. a\n> 2. b\n"),
+    ];
+    for (source, gone) in cases {
+        let doc = crate::doc::from_markdown(source);
+        let mut end = None;
+        doc.descendants(&mut |node, pos, _, _| {
+            if node.text() == Some("stuck") {
+                end = Some(pos + node.node_size());
+            }
+            true
+        });
+        let mut h = open_with(cx, &[("n.md", source)], |_| {});
+        let end = end.expect("the line to empty");
+        h.select(end, end);
+        let document =
+            |h: &mut super::harness::Harness| h.app.update(h.cx, |app, cx| app.active_document(cx));
+        for step in 0.."stuck".len() + 1 {
+            let before = document(&mut h);
+            h.keys("backspace");
+            assert_ne!(
+                document(&mut h),
+                before,
+                "{source:?}: Backspace {step} was refused"
+            );
+            h.save();
+            assert_eq!(h.error(), None, "{source:?}");
+            if step + 1 == "stuck".len() {
+                assert_eq!(h.stored("n.md"), *gone, "{source:?}, emptied");
+            }
+        }
+        assert_eq!(h.stored("n.md"), *gone, "{source:?}, taken out");
+        h.assert_round_trip(source);
+    }
+}

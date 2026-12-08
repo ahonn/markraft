@@ -24,6 +24,7 @@
 //! has to read back as the block it stands for, and the whole file as the
 //! edited document; unmapped source is never silently replaced.
 
+use std::borrow::Cow;
 use std::ops::Range;
 
 use comrak::Arena;
@@ -119,19 +120,43 @@ impl SourceDocument {
     /// first — a save is not a keystroke — and a file that would not read as
     /// `document` is refused rather than written.
     pub fn render(&self, schema: &Schema, document: &Node) -> Result<String, SourceError> {
-        let rendered = self.render_patched(schema, document)?;
-        let rendered = self.renumbered(schema, document, rendered);
+        let (written, rendered) = self.render_read_back(schema, document)?;
+        let rendered = self.renumbered(schema, &written, rendered);
         if rendered == self.source {
             return Ok(rendered);
         }
-        self.validate(schema, document, rendered)
+        self.validate(schema, &written, rendered)
     }
 
     /// Whether [`SourceDocument::render`] can write `document`, without the
     /// ordinals it counts again: a list numbered as the file had it reads the
     /// same, so the answer is the same, and an editor asks on every keystroke.
     pub fn check(&self, schema: &Schema, document: &Node) -> Result<(), SourceError> {
-        self.render_patched(schema, document).map(|_| ())
+        self.render_read_back(schema, document).map(|_| ())
+    }
+
+    /// The file for `document`, and the document it was written for:
+    /// `document` itself, or, when its blocks cannot be written as they
+    /// stand, the document a reader gives back for it.
+    ///
+    /// An emptied line between two lists of the same kind is the case: it
+    /// has no line of its own, and the lists it parts would read as one, which
+    /// the file then holds — the lists the editor joins when the line goes.
+    fn render_read_back<'a>(
+        &self,
+        schema: &Schema,
+        document: &'a Node,
+    ) -> Result<(Cow<'a, Node>, String), SourceError> {
+        let error = match self.render_patched(schema, document) {
+            Ok(rendered) => return Ok((Cow::Borrowed(document), rendered)),
+            Err(error) => error,
+        };
+        let read_back = without_empty_paragraphs(schema, document);
+        if read_back == *document {
+            return Err(error);
+        }
+        let rendered = self.render_patched(schema, &read_back)?;
+        Ok((Cow::Owned(read_back), rendered))
     }
 
     /// `rendered` with the ordinals of each ordered list the edit touched
@@ -249,8 +274,8 @@ impl SourceDocument {
     /// read back only as far as the edit reached: the step a [`SourceTrack`]
     /// takes on every keystroke.
     fn step(&self, schema: &Schema, document: &Node) -> Result<String, SourceError> {
-        let rendered = self.render_patched(schema, document)?;
-        Ok(self.renumbered(schema, document, rendered))
+        let (written, rendered) = self.render_read_back(schema, document)?;
+        Ok(self.renumbered(schema, &written, rendered))
     }
 
     /// This baseline moved on to `rendered`, a file [`SourceDocument::step`]
@@ -548,24 +573,47 @@ impl SourceDocument {
             old: prefix..end,
             new: prefix..new_end,
         };
+        self.write_blocks(schema, document, &changed, suffix, &after)
+            .or_else(|error| {
+                self.with_neighbours_respelled(schema, document, &changed)
+                    .ok_or(error)
+            })
+    }
+
+    /// The file with the top-level blocks `changed` written in place of the
+    /// baseline's, `after` being how the writer spells the new ones, and the
+    /// `suffix` untouched blocks after them left as they are.
+    fn write_blocks(
+        &self,
+        schema: &Schema,
+        document: &Node,
+        changed: &Changed,
+        suffix: usize,
+        after: &str,
+    ) -> Result<String, SourceError> {
+        let (prefix, end) = (changed.old.start, changed.old.end);
+        let old = self.document.content().as_slice();
+        let new = document.content().as_slice();
         if prefix == end {
             return self.insert_blocks(
                 schema,
                 document,
                 self.source.clone(),
-                &changed,
+                changed,
                 suffix,
-                &after,
+                after,
             );
         }
-        if prefix == new_end {
-            // Whole blocks went and nothing took their place: their lines go
-            // with the gap before them. Patching them out would leave both
+        if changed.new.is_empty() || after.is_empty() {
+            // Whole blocks went and nothing that spells took their place — at
+            // most an emptied line, which has no line in the file: their lines
+            // go with the gap before them. Patching them out would leave both
             // gaps, a blank line too many, where they stood.
             let mut result = self.source.clone();
             result.replace_range(self.dropped_range(prefix, end, suffix), "");
-            return self.validate_near(schema, document, result, &changed);
+            return self.validate_near(schema, document, result, changed);
         }
+        let new_end = changed.new.end;
         let region = self.blocks[prefix].start..self.blocks[end - 1].end;
         let pieces = self.pieces(
             schema,
@@ -576,15 +624,62 @@ impl SourceDocument {
         );
         let mut result = self.source.clone();
         result.replace_range(region.clone(), &pieces);
-        if let Ok(done) = self.validate_near(schema, document, result, &changed) {
+        if let Ok(done) = self.validate_near(schema, document, result, changed) {
             return Ok(done);
         }
         // The blocks the edit touched, written together the way the writer
         // writes them: what the file reads back as when their own spellings
         // cannot hold the edit — two lists that would run together, say.
         let mut result = self.source.clone();
-        result.replace_range(region, &self.with_newlines(&after));
-        self.validate_near(schema, document, result, &changed)
+        result.replace_range(region, &self.with_newlines(after));
+        self.validate_near(schema, document, result, changed)
+    }
+
+    /// The file with the blocks `changed` and an untouched block beside them
+    /// written together the way the writer writes them — the block after
+    /// first, then the one before, then both — or `None` when none of those
+    /// reads back.
+    ///
+    /// An untouched block can read otherwise beside what an edit left: an
+    /// indented code block after a list, once the line that parted them goes,
+    /// reads as more of the list's last item. Written by the writer, the code
+    /// is fenced and stays code.
+    fn with_neighbours_respelled(
+        &self,
+        schema: &Schema,
+        document: &Node,
+        changed: &Changed,
+    ) -> Option<String> {
+        let new = document.content().as_slice();
+        // An emptied line spells nothing, and is left out rather than written
+        // as the blank line the writer would part it from the next block by.
+        let paragraph = schema.node_id(crate::schema::PARAGRAPH);
+        let spells = |block: &&Node| Some(block.type_id()) != paragraph || block.child_count() > 0;
+        [(0, 1), (1, 0), (1, 1)]
+            .into_iter()
+            .find_map(|(before, after)| {
+                let start = changed.old.start.checked_sub(before)?;
+                let (old_end, new_end) = (changed.old.end + after, changed.new.end + after);
+                if old_end > self.blocks.len() || new_end > new.len() {
+                    return None;
+                }
+                let wider = Changed {
+                    old: start..old_end,
+                    new: start..new_end,
+                };
+                let blocks: Vec<Node> = new[wider.new.clone()]
+                    .iter()
+                    .filter(spells)
+                    .cloned()
+                    .collect();
+                let text = block_markdown(schema, document, &blocks);
+                let mut result = self.source.clone();
+                result.replace_range(
+                    self.blocks[start].start..self.blocks[old_end - 1].end,
+                    &self.with_newlines(&text),
+                );
+                self.validate_near(schema, document, result, &wider).ok()
+            })
     }
 
     /// The source of the changed top-level blocks `new` in place of `old`,
@@ -938,7 +1033,8 @@ impl SourceDocument {
                     }
                 }
             }
-        } else if changed.new.is_empty() {
+        } else if changed.new.is_empty() || after.is_empty() {
+            // As in `write_blocks`: an emptied line goes as a block does.
             candidates.push((
                 self.dropped_range(first, end, usize::from(has_after)),
                 String::new(),
@@ -1212,7 +1308,7 @@ struct Changed {
 /// Whether `parsed`, read from a file, is `target`, the editor's document, up
 /// to what reading a file cannot give back.
 fn reads_as(schema: &Schema, parsed: &Node, target: &Node) -> bool {
-    if parsed == target || to_markdown(schema, parsed) == to_markdown(schema, target) {
+    if parsed == target {
         return true;
     }
     // CommonMark discards spaces at a paragraph/heading's end. During
@@ -1221,17 +1317,22 @@ fn reads_as(schema: &Schema, parsed: &Node, target: &Node) -> bool {
     // the target using only this specific parser normalization. Code and
     // unsupported syntax still require the original strict comparison.
     let trimmed = without_trailing_spaces(schema, target);
-    if trimmed != *target && to_markdown(schema, parsed) == to_markdown(schema, &trimmed) {
-        return true;
-    }
     // An empty paragraph is typing in progress — Return at the start of a
-    // block, with nothing yet on the new line. The file holds nothing for
-    // it, so a document that differs from its reading only by empty
-    // paragraphs is the same note. Only the ones whose going changes
-    // nothing else are let go; see `without_empty_paragraphs`.
+    // block with nothing yet on the new line, or a line emptied on its way
+    // out. The file holds nothing for it, so a document that differs from
+    // its reading only by empty paragraphs, and by the lists one parted,
+    // which meet without it, is the same note. See `without_empty_paragraphs`.
     let bare = without_empty_paragraphs(schema, &trimmed);
-    let read = without_empty_paragraphs(schema, parsed);
-    bare != trimmed && (read == bare || to_markdown(schema, &read) == to_markdown(schema, &bare))
+    if bare != trimmed {
+        // The writer's spelling of such a document cannot stand for it: two
+        // one-item lists an emptied line parts spell as the loose list a
+        // reader makes of them. Only what reading gives back is compared.
+        let read = without_empty_paragraphs(schema, parsed);
+        return read == bare || to_markdown(schema, &read) == to_markdown(schema, &bare);
+    }
+    let markdown = to_markdown(schema, parsed);
+    markdown == to_markdown(schema, target)
+        || (trimmed != *target && markdown == to_markdown(schema, &trimmed))
 }
 
 /// Whether two spellings of a block read as the same block, each read on its
@@ -2481,6 +2582,10 @@ fn without_trailing_spaces(schema: &Schema, node: &Node) -> Node {
 /// next block on the line after it, which reads back as the item without the
 /// paragraph. The one kept is an empty item's only block, which the item
 /// cannot do without.
+///
+/// Two lists such a paragraph parted meet once it goes, and a reader reads
+/// lists that meet as one when they share their kind and marker, so those are
+/// joined here, as the editor joins them when the paragraph is taken out.
 pub fn without_empty_paragraphs(schema: &Schema, node: &Node) -> Node {
     if node.is_text() || node.child_count() == 0 {
         return node.clone();
@@ -2489,16 +2594,24 @@ pub fn without_empty_paragraphs(schema: &Schema, node: &Node) -> Node {
     let item = [crate::schema::LIST_ITEM, crate::schema::TASK_ITEM]
         .iter()
         .any(|name| schema.node_id(name) == Some(node.type_id()));
-    let children: Vec<_> = node
-        .children()
-        .enumerate()
-        .filter(|(index, child)| {
-            Some(child.type_id()) != paragraph
-                || child.child_count() > 0
-                || (item && *index == 0 && node.child_count() == 1)
-        })
-        .map(|(_, child)| without_empty_paragraphs(schema, child))
-        .collect();
+    let mut children: Vec<Node> = Vec::with_capacity(node.child_count());
+    for (index, child) in node.children().enumerate() {
+        let empty = Some(child.type_id()) == paragraph && child.child_count() == 0;
+        if empty && !(item && index == 0 && node.child_count() == 1) {
+            continue;
+        }
+        let child = without_empty_paragraphs(schema, child);
+        let joined = children
+            .last()
+            .and_then(|last| crate::extensions::joined_list_attrs(schema, last, &child));
+        match (children.last_mut(), joined) {
+            (Some(last), Some(attrs)) => {
+                let items: Vec<Node> = last.children().chain(child.children()).cloned().collect();
+                *last = last.copy(Fragment::from_nodes(items)).with_attrs(attrs);
+            }
+            _ => children.push(child),
+        }
+    }
     node.copy(Fragment::from_nodes(children))
 }
 

@@ -1109,3 +1109,45 @@ fn a_definition_typed_on_its_own_line_defines_once_left() {
         "[a][ref]\n\n[ref]: /wx"
     );
 }
+
+/// Two lists of one kind and marker read as one whatever number the second
+/// starts at and however it is spaced, so once the line between them goes they
+/// are one list: numbered from the first's start, and loose when either was.
+#[test]
+fn lists_that_meet_join_whatever_their_start_and_spacing() {
+    use markraft_core::commands::delete_range;
+    let schema = commonmark_schema();
+    let paragraph = |text: &str| {
+        let content = (!text.is_empty()).then(|| schema.text(text));
+        schema.node(md::PARAGRAPH, content).expect("a paragraph")
+    };
+    let list = |start: i64, tight: bool, text: &str| {
+        schema
+            .node_with(
+                md::ORDERED_LIST,
+                attrs! {"tight" => tight, "start" => start, "delimiter" => ".", "same_ordinal" => false},
+                [schema
+                    .node(md::LIST_ITEM, [paragraph(text)])
+                    .expect("an item")],
+            )
+            .expect("a list")
+    };
+    for (second, tight) in [(list(5, true, "c"), true), (list(1, false, "c"), false)] {
+        let doc = schema
+            .doc([list(1, true, "a"), paragraph(""), second])
+            .expect("a document");
+        let state = start_from(doc, &schema, 8);
+        // The first list takes 7 positions; the empty line the next 2.
+        let after = run_command(&state, &delete_range(7, 9))
+            .expect("the deletion applies")
+            .expect("the transaction resolves")
+            .state()
+            .clone();
+        assert_eq!(
+            schema.describe(after.doc()),
+            format!(
+                r#"doc(ordered_list[delimiter=Str("."),same_ordinal=Bool(false),start=Int(1),tight=Bool({tight})](list_item(paragraph("a")), list_item(paragraph("c"))))"#
+            )
+        );
+    }
+}
