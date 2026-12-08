@@ -2408,8 +2408,9 @@ impl Render for WorkspaceView {
         let count = self.note_count(cx);
         // The toolbar and footer float over the note. Each pair of fades reaches the
         // background color only at its window edge, so no opaque band forms; the short
-        // one keeps the title or count legible. The top pair is shallower so the first
-        // line is not dimmed while the note rests at its start.
+        // one, as deep as the bar, keeps the title or count legible. The long one ends
+        // where the note's padding does, so neither the first line at the note's start
+        // nor the last at its end, or above the footer in a note that fits, is dimmed.
         let mut clear = style.background;
         clear.a = 0.;
         let fade = |height: Pixels, top: bool| {
@@ -2434,10 +2435,10 @@ impl Render for WorkspaceView {
             // Over the editor, which still owns the keyboard: its own placeholder
             // would otherwise invite writing into a file that takes none.
             .children(self.unreadable_file(cx))
-            .child(fade(px(80.), true))
-            .child(fade(px(56.), true))
-            .child(fade(px(128.), false))
-            .child(fade(px(64.), false))
+            .child(fade(style.top_overlay + style.padding, true))
+            .child(fade(style.top_overlay, true))
+            .child(fade(style.bottom_overlay + style.padding, false))
+            .child(fade(style.bottom_overlay, false))
             .child(toolbar)
             .when(
                 self.find_open && self.interaction.panel() == Panel::Editor,
