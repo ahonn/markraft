@@ -1,3 +1,10 @@
+## 0.2.3 (2026-12-08)
+
+### Fixes
+
+- Keep the lines just above the footer from fading.
+- Deleting a line between two blocks no longer fails or leaves extra blank lines, and joins the lists it parted.
+
 ## 0.2.2 (2026-11-26)
 
 ### Fixes
