@@ -247,7 +247,7 @@ const ACTION_ROW_HEIGHT: Pixels = px(36.);
 /// the one on the user's calendar, so both ends of a comparison are shifted before they
 /// are cut into days.
 fn local(milliseconds: u64) -> u64 {
-    milliseconds.saturating_add_signed(markraft_notes::local_utc_offset() * 1000)
+    milliseconds.saturating_add_signed(markraft_notes::internals::local_utc_offset() * 1000)
 }
 
 /// When a note was last written, as the user would say it. Past a week it is a date,

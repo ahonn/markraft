@@ -342,10 +342,7 @@ impl Store {
     }
     /// Open the notes in `directory`, keeping the folder's state in a folder of
     /// its own under `state_directory`.
-    pub fn open(
-        directory: PathBuf,
-        state_directory: &Path,
-    ) -> Result<(Self, Library), StoreError> {
+    pub fn open(directory: PathBuf, state_directory: &Path) -> Result<(Self, Library), StoreError> {
         let directory = MarkdownDirectory::open(directory, state_directory)?;
         Self::start(Storage::Directory(Box::new(directory)), Default::default())
     }
@@ -1069,11 +1066,7 @@ impl Store {
     /// holds a version of a note that no editor here has seen, that version wins,
     /// and the local edits are kept as a conflicted copy. Each note is reported on
     /// its own: a failure of one does not undo the others.
-    pub(crate) fn write(
-        &mut self,
-        revision: u64,
-        library: &Library,
-    ) -> crate::persistence::Saved {
+    pub(crate) fn write(&mut self, revision: u64, library: &Library) -> crate::persistence::Saved {
         let saved = |store: &Self, result, changes, outcomes| crate::persistence::Saved {
             revision,
             changes,

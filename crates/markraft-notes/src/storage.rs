@@ -1437,7 +1437,10 @@ mod tests {
         let note = format!("Title\n\n{lead}{family}needle{}", "x".repeat(400));
         let (text, matched) = excerpt_of(&note, "NEEDLE").expect("an excerpt");
         assert_eq!(matched, "needle");
-        assert!(text.starts_with(&format!("…{}{family}needle", "界".repeat(7))), "{text}");
+        assert!(
+            text.starts_with(&format!("…{}{family}needle", "界".repeat(7))),
+            "{text}"
+        );
         assert!(text.ends_with("x…") && text.chars().count() < 200, "{text}");
     }
 

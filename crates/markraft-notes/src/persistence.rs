@@ -544,14 +544,8 @@ impl Persistence {
         let response = self.request_async(Request::Reload);
         Box::pin(async move { response.await? })
     }
-    pub fn flush_async(
-        &self,
-        revision: u64,
-        library: Library,
-    ) -> Pending<Saved> {
-        self.request_async(|reply| {
-            Request::Flush(revision, library, reply, Instant::now())
-        })
+    pub fn flush_async(&self, revision: u64, library: Library) -> Pending<Saved> {
+        self.request_async(|reply| Request::Flush(revision, library, reply, Instant::now()))
     }
     /// Local baseline rendering; no worker round-trip or cache lock is held while
     /// the source track renders the document.
@@ -578,17 +572,9 @@ impl Persistence {
     }
     /// Hand a snapshot to the worker. The write's outcome arrives later through
     /// [`Self::poll`], tagged with `revision`.
-    pub fn save(
-        &self,
-        revision: u64,
-        library: Library,
-    ) -> Result<(), StoreError> {
+    pub fn save(&self, revision: u64, library: Library) -> Result<(), StoreError> {
         self.requests
-            .send(Request::Save(
-                revision,
-                library,
-                Instant::now(),
-            ))
+            .send(Request::Save(revision, library, Instant::now()))
             .map_err(|_| StoreError::Worker(Message::new("error.saving-stopped")))
     }
     /// Everything the notes folder gave the user to read, once there is somewhere
@@ -652,11 +638,7 @@ impl Persistence {
     /// snapshot confirms it. No result queries are needed after this call.
     #[cfg(any(test, feature = "test-support"))]
     #[cfg_attr(coverage_nightly, coverage(off))]
-    pub fn flush(
-        &self,
-        revision: u64,
-        library: Library,
-    ) -> Result<Saved, StoreError> {
+    pub fn flush(&self, revision: u64, library: Library) -> Result<Saved, StoreError> {
         self.flush_with_timeout(revision, library, REPLY_TIMEOUT)
     }
     #[cfg(any(test, feature = "test-support"))]
@@ -902,13 +884,7 @@ mod tests {
     #[test]
     fn adjacent_autosaves_coalesce_but_refresh_and_flush_are_barriers() {
         let (sender, receiver) = mpsc::channel();
-        let snapshot = |revision| {
-            Request::Save(
-                revision,
-                Library::default(),
-                Instant::now(),
-            )
-        };
+        let snapshot = |revision| Request::Save(revision, Library::default(), Instant::now());
         sender.send(snapshot(1)).unwrap();
         sender.send(snapshot(2)).unwrap();
         sender.send(Request::Refresh).unwrap();
@@ -1067,11 +1043,7 @@ mod tests {
             .state()
             .clone();
         library.set_document(&id, committed_document(&state).clone());
-        persistence
-            .flush(0, library)
-            .unwrap()
-            .result
-            .unwrap();
+        persistence.flush(0, library).unwrap().result.unwrap();
         assert!(only_note(directory.path()).1.ends_with("你\n"));
     }
 
@@ -1082,17 +1054,11 @@ mod tests {
         let persistence = Persistence::start(store, false);
         let id = library.active_id.clone();
         library.set_document(&id, doc::from_markdown("Title\n\nFirst 中文"));
-        persistence
-            .save(1, library.clone())
-            .unwrap();
+        persistence.save(1, library.clone()).unwrap();
         library.set_document(&id, doc::from_markdown("Title\n\nSecond 👩🏽‍💻"));
-        persistence
-            .save(2, library.clone())
-            .unwrap();
+        persistence.save(2, library.clone()).unwrap();
         library.set_document(&id, doc::from_markdown("Title\n\nFinal é"));
-        let receipt = persistence
-            .flush(3, library.clone())
-            .unwrap();
+        let receipt = persistence.flush(3, library.clone()).unwrap();
         assert_eq!(receipt.revision, 3);
         receipt.result.unwrap();
         assert_eq!(receipt.paths, vec![(id, only_note(directory.path()).0)]);
@@ -1119,9 +1085,7 @@ mod tests {
         let persistence = Persistence::start(store, false);
         let id = library.active_id.clone();
         library.set_document(&id, doc::from_markdown("Meeting notes for Q3"));
-        let filed = persistence
-            .flush(1, library)
-            .unwrap();
+        let filed = persistence.flush(1, library).unwrap();
         assert_eq!(filed.revision, 1);
         filed.result.unwrap();
         assert!(filed.conflicts.is_empty());
@@ -1138,9 +1102,7 @@ mod tests {
         let persistence = Persistence::start(store, false);
         let id = library.active_id.clone();
         library.set_document(&id, doc::from_markdown("Shared"));
-        persistence
-            .save(10, library.clone())
-            .unwrap();
+        persistence.save(10, library.clone()).unwrap();
         persistence
             .flush(0, library.clone())
             .unwrap()
@@ -1150,12 +1112,8 @@ mod tests {
         std::fs::write(&path, b"external content").unwrap();
         library.set_document(&id, doc::from_markdown("Shared, edited here"));
         library.new_note(doc::from_markdown("Keep this local work"));
-        persistence
-            .save(11, library.clone())
-            .unwrap();
-        let receipt = persistence
-            .flush(12, library)
-            .unwrap();
+        persistence.save(11, library.clone()).unwrap();
+        let receipt = persistence.flush(12, library).unwrap();
         assert_eq!(receipt.revision, 12);
         assert!(receipt.result.is_err());
         assert!(receipt.conflicts.contains(&id));
@@ -1206,16 +1164,8 @@ mod tests {
             file_backed: true,
             persisted: Default::default(),
         };
-        assert!(
-            persistence
-                .save(1, Library::default())
-                .is_err()
-        );
-        assert!(
-            persistence
-                .flush(0, Library::default())
-                .is_err()
-        );
+        assert!(persistence.save(1, Library::default()).is_err());
+        assert!(persistence.flush(0, Library::default()).is_err());
         assert!(persistence.reload().is_err());
     }
 
@@ -1273,11 +1223,7 @@ mod tests {
         let persistence = Persistence::start(store, false);
         let id = local.active_id.clone();
         local.set_document(&id, doc::from_markdown("Original"));
-        persistence
-            .flush(0, local.clone())
-            .unwrap()
-            .result
-            .unwrap();
+        persistence.flush(0, local.clone()).unwrap().result.unwrap();
         let (path, text) = only_note(directory.path());
         std::fs::write(&path, text.replace("Original", "External text")).unwrap();
         local.set_document(&id, doc::from_markdown("Discard this after confirmation"));
@@ -1292,14 +1238,8 @@ mod tests {
         assert_eq!(acknowledgments[0].revision, 1);
         assert!(acknowledgments[0].result.is_err());
         reloaded.set_document(&id, doc::from_markdown("External text, continued"));
-        persistence
-            .save(2, reloaded.clone())
-            .unwrap();
-        persistence
-            .flush(0, reloaded)
-            .unwrap()
-            .result
-            .unwrap();
+        persistence.save(2, reloaded.clone()).unwrap();
+        persistence.flush(0, reloaded).unwrap().result.unwrap();
         assert!(saves(&persistence)[0].result.is_ok());
         assert!(
             std::fs::read_to_string(&path)
@@ -1366,9 +1306,7 @@ mod tests {
         // nor claim a successful save of the stale local edit — that edit is kept
         // as a conflicted copy beside the file.
         library.set_document(&id, doc::from_markdown("Stale local edit"));
-        let failed = persistence
-            .flush(2, library.clone())
-            .unwrap();
+        let failed = persistence.flush(2, library.clone()).unwrap();
         assert!(directory.path().join("notes/dropped.md").exists());
         assert!(failed.result.is_err());
         assert!(failed.conflicts.contains(&id));
@@ -1392,11 +1330,7 @@ mod tests {
             .unwrap()
             .document = doc::from_markdown("From another editor");
         library.set_document(&id, doc::from_markdown("From another editor, continued"));
-        persistence
-            .flush(0, library)
-            .unwrap()
-            .result
-            .unwrap();
+        persistence.flush(0, library).unwrap().result.unwrap();
         assert!(
             std::fs::read_to_string(&path)
                 .unwrap()

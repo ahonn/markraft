@@ -306,7 +306,7 @@ Verify the resulting executable on the oldest macOS version the host supports.
 
 The public interface of `markraft-notes` is `NotesLibrary`, `NotesBackend`, and the types that they use.
 The public interface of `markraft-workspace` is `WorkspaceView`, its options, and its events.
-The store, the storage worker, and the settings file have no compatibility promise.
+The store and the storage worker have no compatibility promise.
 A host cannot name them without the `unstable-internals` feature of `markraft-notes`.
 The `unstable-standalone` feature of `markraft-workspace` names what only the Markraft application uses.
 Do not enable these two features in a host.

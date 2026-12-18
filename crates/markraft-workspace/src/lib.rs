@@ -5,8 +5,8 @@
 //! and its settings window, is named only with the `unstable-standalone` feature.
 #![cfg_attr(coverage_nightly, feature(coverage_attribute))]
 
+pub(crate) use markraft_notes::internals::{fs, persistence, storage, vault};
 pub use markraft_notes::{EditorPreferences, daily, doc, locale};
-pub(crate) use markraft_notes::{fs, persistence, storage, vault};
 // These modules are private in every build. The standalone application reaches
 // what it needs of them through `standalone`, which names each item. With the
 // feature on, the compiler therefore reports what neither the workspace nor the

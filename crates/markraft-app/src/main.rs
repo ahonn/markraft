@@ -1,5 +1,6 @@
 #![cfg_attr(coverage_nightly, feature(coverage_attribute))]
-use markraft_notes::{fs, locale, storage, vault};
+use markraft_notes::internals::{fs, storage, vault};
+use markraft_notes::locale;
 use markraft_workspace::standalone::app;
 use markraft_workspace::standalone::file_access;
 use markraft_workspace::standalone::{Standalone, StandaloneParts};

@@ -241,7 +241,7 @@ The storage identity keeps the key unique, on one device and across devices.
 
 **Invariant:** an asset ID is the SHA-256 of the asset's bytes.
 The component never deletes an asset.
-The store, the worker, and the settings types are public only with the `unstable-internals` feature.
+The store and the worker are private. The `unstable-internals` feature adds an `internals` module that names what the workspace and the application use of them.
 The workspace and the application enable it. A host does not.
 
 **Invariant:** a save receipt reports completed persistence work.
