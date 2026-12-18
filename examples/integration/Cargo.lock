@@ -3562,6 +3562,7 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "objc2-quartz-core 0.3.2",
  "raw-window-handle",
+ "regex",
  "serde_json",
  "unicode-segmentation",
  "url",
