@@ -1,0 +1,27 @@
+# Markraft
+
+> Markraft is a floating Markdown notepad for Mac. Press Option-N (⌥N) in any app to show a note over your work, and press it again to hide it. Notes are plain .md files in a folder you choose, so Obsidian, VS Code or any other editor can open them. It is open source (MIT), needs no account and sends no app telemetry.
+
+Markraft is an open-source alternative to Raycast Notes. It runs on macOS 13 or later, on Apple Silicon and Intel Macs.
+
+## Get Markraft
+
+- [Mac App Store](https://apps.apple.com/app/id6819551024): one-time purchase that supports development. The App Store handles updates.
+- [Free direct download](https://github.com/ahonn/markraft/releases/latest/download/Markraft.dmg): the same app as a disk image, with its own updater.
+- [Source code on GitHub](https://github.com/ahonn/markraft)
+
+## Features
+
+- Floating window: a global shortcut (⌥N by default, can be changed) shows or hides the note over any app. A second shortcut can start a new note.
+- Formatting as you type: headings, task lists, tables, code blocks with syntax highlighting, LaTeX math and [[wiki links]]. Markdown marks such as ** show only on the line being edited.
+- Plain files: every note is a Markdown file in a folder you pick. An existing Obsidian vault can be the notes folder, and Markraft adds no extra files to it.
+- Sync: keep the notes folder in iCloud Drive, Dropbox or another sync service.
+- Keyboard: ⌘K runs any command, ⌘P finds a note by its content. An optional vim mode supports common motions and commands.
+- Daily notes, and export of a note as HTML or PDF.
+- Privacy: no account and no app telemetry. Editing works offline. Images linked from the web can be turned off.
+
+## Pages
+
+- [Home](https://markraft.app/): features, screenshots and FAQ.
+- [Support](https://markraft.app/support/): how to report a problem, and how to switch between the App Store and direct-download versions.
+- [Privacy Policy](https://markraft.app/privacy/): every network connection the app and the website make.
