@@ -82,6 +82,8 @@
     "table": "Tableau",
     "task-list": "Liste de tâches",
     "toggle-task": "Cocher/décocher la tâche",
+    "move-block-up": "Déplacer le bloc vers le haut",
+    "move-block-down": "Déplacer le bloc vers le bas",
     "undo": "Annuler",
     "unpin-note": "Désépingler la note",
     "search-web": "Rechercher sur le Web",

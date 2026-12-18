@@ -57,7 +57,7 @@ pub use extension::{
 pub use find::{FindStatus, ReplaceOutcome};
 pub use markraft_core::commands::ColumnAlignment;
 pub use markraft_core::kind::{CalloutAttrs, DocTypes, DocumentKind, Formatting, PlainKind};
-use markraft_core::kind::{chains, conceal};
+use markraft_core::kind::{chains, conceal, reorder};
 pub use messages::{EditorMessage, EditorMessages};
 pub use scrollbar::Scrollbar;
 pub use search::FindQuery;
@@ -110,6 +110,8 @@ actions!(
         PasteMarkdown,
         Indent,
         Outdent,
+        MoveBlockUp,
+        MoveBlockDown,
         Undo,
         Redo,
         Bold,
@@ -239,6 +241,7 @@ pub fn bind_keys(cx: &mut App) {
         "cmd-c" => Copy, "cmd-x" => Cut, "cmd-v" => Paste,
         "cmd-shift-v" => PastePlain, "cmd-alt-shift-v" => PasteMarkdown,
         "tab" => Indent, "shift-tab" => Outdent,
+        "alt-up" => MoveBlockUp, "alt-down" => MoveBlockDown,
         "cmd-z" => Undo, "cmd-shift-z" => Redo, "cmd-b" => Bold,
         "cmd-i" => Italic, "cmd-e" => Code,
         "cmd-shift-s" => Strikethrough, "cmd-0" => Paragraph,
@@ -3194,6 +3197,14 @@ impl EditorView {
             None => markraft_core::commands::command(|_| None),
         });
         rich!(Quote, chains::toggle_quote);
+        rich!(MoveBlockUp, |types: &DocTypes| reorder::move_blocks(
+            types,
+            Direction::Backward
+        ));
+        rich!(MoveBlockDown, |types: &DocTypes| reorder::move_blocks(
+            types,
+            Direction::Forward
+        ));
         rich!(Ordered, |types: &DocTypes| list(
             types,
             types.ordered_list,

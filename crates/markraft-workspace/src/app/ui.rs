@@ -98,6 +98,9 @@ enum Intent {
     ToggleTask,
     ChooseCodeLanguage,
     CopyCodeBlock,
+    /// The blocks the selection touches, one place up or down.
+    MoveBlockUp,
+    MoveBlockDown,
     Mark(doc::Inline),
     Block(doc::Block),
     InsertTable,
@@ -154,6 +157,8 @@ fn shortcut_label(intent: &Intent) -> &'static str {
         Intent::ToggleTask => "⌘↩",
         Intent::ChooseCodeLanguage => "⌥⌘L",
         Intent::CopyCodeBlock => "⌥⇧⌘C",
+        Intent::MoveBlockUp => "⌥↑",
+        Intent::MoveBlockDown => "⌥↓",
         Intent::Table(TableEdit::RowAfter) => "⌘↩",
         Intent::Quit => "⌘Q",
         Intent::Undo => "⌘Z",
@@ -328,6 +333,8 @@ fn intent_icon(intent: &Intent) -> Icon {
         Intent::RevealLogs => Icon::Open,
         Intent::Save | Intent::SaveAs => Icon::Save,
         Intent::ToggleTask => Icon::Task,
+        Intent::MoveBlockUp => Icon::MoveUp,
+        Intent::MoveBlockDown => Icon::MoveDown,
         Intent::ChooseCodeLanguage => Icon::CodeBlock,
         Intent::CopyCodeBlock => Icon::Copy,
         Intent::ToggleFormatToolbar => Icon::Text,
@@ -474,11 +481,17 @@ impl WorkspaceView {
             }
             // The caret is already where these act, so the panel closes and the
             // editor's own action does the work.
-            Intent::ToggleTask | Intent::ChooseCodeLanguage | Intent::CopyCodeBlock => {
+            Intent::ToggleTask
+            | Intent::ChooseCodeLanguage
+            | Intent::CopyCodeBlock
+            | Intent::MoveBlockUp
+            | Intent::MoveBlockDown => {
                 self.intent(Intent::Back, window, cx);
                 let action: Box<dyn Action> = match intent {
                     Intent::ToggleTask => Box::new(markraft_gpui::ToggleTask),
                     Intent::ChooseCodeLanguage => Box::new(markraft_gpui::ChooseCodeLanguage),
+                    Intent::MoveBlockUp => Box::new(markraft_gpui::MoveBlockUp),
+                    Intent::MoveBlockDown => Box::new(markraft_gpui::MoveBlockDown),
                     _ => Box::new(markraft_gpui::CopyCodeBlock),
                 };
                 window.dispatch_action(action, cx);
@@ -1922,6 +1935,18 @@ impl WorkspaceView {
                 Intent::Reveal,
             ));
         }
+        items.extend([
+            Command::new(
+                "move-block-up",
+                "command.move-block-up",
+                Intent::MoveBlockUp,
+            ),
+            Command::new(
+                "move-block-down",
+                "command.move-block-down",
+                Intent::MoveBlockDown,
+            ),
+        ]);
         if caret.in_task {
             items.push(Command::new(
                 "toggle-task",

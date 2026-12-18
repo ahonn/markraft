@@ -82,6 +82,8 @@
     "table": "表格",
     "task-list": "任务列表",
     "toggle-task": "切换任务状态",
+    "move-block-up": "上移块",
+    "move-block-down": "下移块",
     "undo": "撤销",
     "unpin-note": "取消置顶笔记",
     "search-web": "搜索网页",

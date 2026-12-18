@@ -82,6 +82,8 @@
     "table": "表格",
     "task-list": "待辦事項列表",
     "toggle-task": "切換完成狀態",
+    "move-block-up": "上移區塊",
+    "move-block-down": "下移區塊",
     "undo": "復原",
     "unpin-note": "取消釘選筆記",
     "search-web": "搜尋網頁",

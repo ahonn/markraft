@@ -1339,3 +1339,163 @@ fn letting_the_caret_into_a_picture_is_not_an_undo_step() {
     assert_eq!(to_markdown(schema, undone.doc()), "after\n\n![a](x.png)");
     assert_eq!(undone.doc(), state.doc(), "the picture is the atom again");
 }
+
+// --- moving blocks --------------------------------------------------------
+
+/// The Markdown after the block holding `needle` moves, and the text the caret
+/// is in afterwards.
+fn moved(source: &str, needle: &str, dir: Direction) -> Option<(String, String)> {
+    let state = state_of(source);
+    let types = types_of(&state);
+    let state = at(&state, caret_in(&state, needle) + 1);
+    let after = applied(
+        &state,
+        &markraft_core::kind::reorder::move_blocks(&types, dir),
+    )?;
+    let projection = projection_of(&after);
+    let head = after.selection().head(after.doc());
+    let line = projection.line_text(projection.line_at(head)?)?;
+    Some((to_markdown(after.schema(), after.doc()), line.to_owned()))
+}
+
+fn up(source: &str, needle: &str) -> Option<String> {
+    let (markdown, line) = moved(source, needle, Direction::Backward)?;
+    assert!(
+        line.contains(needle),
+        "the caret left {needle:?} for {line:?}"
+    );
+    Some(markdown)
+}
+
+fn down(source: &str, needle: &str) -> Option<String> {
+    let (markdown, line) = moved(source, needle, Direction::Forward)?;
+    assert!(
+        line.contains(needle),
+        "the caret left {needle:?} for {line:?}"
+    );
+    Some(markdown)
+}
+
+#[test]
+fn a_paragraph_trades_places_with_its_neighbour() {
+    assert_eq!(
+        up("one\n\ntwo\n\nthree", "two").unwrap(),
+        "two\n\none\n\nthree"
+    );
+    assert_eq!(
+        down("one\n\ntwo\n\nthree", "two").unwrap(),
+        "one\n\nthree\n\ntwo"
+    );
+    assert_eq!(up("one\n\ntwo", "one"), None);
+    assert_eq!(down("one\n\ntwo", "two"), None);
+}
+
+#[test]
+fn a_block_passes_a_whole_container() {
+    assert_eq!(up("- a\n- b\n\ntext", "text").unwrap(), "text\n\n- a\n- b");
+    assert_eq!(
+        down("text\n\n> quote\n> more", "text").unwrap(),
+        "> quote\n> more\n\ntext"
+    );
+}
+
+#[test]
+fn a_list_item_moves_among_its_siblings_with_its_children() {
+    let source = "- a\n- b\n  - child\n- c";
+    assert_eq!(up(source, "b").unwrap(), "- b\n  - child\n- a\n- c");
+    assert_eq!(down(source, "b").unwrap(), "- a\n- c\n- b\n  - child");
+}
+
+#[test]
+fn an_item_at_the_edge_of_its_list_passes_the_block_beside_it() {
+    assert_eq!(up("text\n\n- a\n- b", "a").unwrap(), "- a\n\ntext\n\n- b");
+    assert_eq!(down("- a\n- b\n\ntext", "b").unwrap(), "- a\n\ntext\n\n- b");
+    assert_eq!(up("- a\n- b", "a"), None);
+    assert_eq!(down("- a\n- b", "b"), None);
+}
+
+#[test]
+fn a_lone_list_joins_the_list_it_lands_beside() {
+    assert_eq!(down("- a\n\ntext\n\n- b", "a").unwrap(), "text\n\n- a\n- b");
+    assert_eq!(up("- a\n\ntext\n\n- b", "b").unwrap(), "- a\n- b\n\ntext");
+}
+
+#[test]
+fn a_nested_item_at_the_edge_joins_the_list_around() {
+    let source = "- a\n  - x\n  - y\n- b";
+    assert_eq!(up(source, "x").unwrap(), "- x\n- a\n  - y\n- b");
+    assert_eq!(down(source, "y").unwrap(), "- a\n  - x\n- y\n- b");
+    // The only nested item takes its list with it.
+    assert_eq!(up("- a\n  - x\n- b", "x").unwrap(), "- x\n- a\n- b");
+    assert_eq!(down("- a\n  - x\n- b", "x").unwrap(), "- a\n- x\n- b");
+}
+
+#[test]
+fn a_block_at_the_edge_of_a_quote_comes_out_of_it() {
+    assert_eq!(up("> one\n>\n> two", "one").unwrap(), "one\n\n> two");
+    assert_eq!(down("> one\n>\n> two", "two").unwrap(), "> one\n\ntwo");
+    assert_eq!(down("> one\n>\n> two", "one").unwrap(), "> two\n>\n> one");
+}
+
+#[test]
+fn a_task_item_keeps_its_box() {
+    assert_eq!(
+        down("- [x] done\n- [ ] open", "done").unwrap(),
+        "- [ ] open\n- [x] done"
+    );
+}
+
+#[test]
+fn table_rows_move_below_the_header() {
+    let source = "| h | i |\n| - | - |\n| a | b |\n| c | d |";
+    let rows = |markdown: String| markdown.lines().map(str::to_owned).collect::<Vec<_>>();
+    let moved_down = rows(down(source, "a").unwrap());
+    assert!(
+        moved_down[2].contains('c') && moved_down[3].contains('a'),
+        "{moved_down:?}"
+    );
+    let moved_up = rows(up(source, "c").unwrap());
+    assert!(
+        moved_up[2].contains('c') && moved_up[3].contains('a'),
+        "{moved_up:?}"
+    );
+    assert_eq!(up(source, "a"), None);
+    assert_eq!(down(source, "c"), None);
+    assert_eq!(down(source, "h"), None);
+    assert_eq!(up(source, "h"), None);
+}
+
+#[test]
+fn a_selection_moves_every_block_it_touches_and_stays_on_them() {
+    let state = state_of("one\n\ntwo\n\nthree\n\nfour");
+    let types = types_of(&state);
+    let (anchor, head) = (caret_in(&state, "two") + 1, caret_in(&state, "three") + 2);
+    let state = state
+        .update([TransactionSpec::new().selection(Selection::text(anchor, head))])
+        .expect("a selection")
+        .state()
+        .clone();
+    let command = markraft_core::kind::reorder::move_blocks(&types, Direction::Forward);
+    let after = applied(&state, &command).expect("the blocks move");
+    assert_eq!(
+        to_markdown(after.schema(), after.doc()),
+        "one\n\nfour\n\ntwo\n\nthree"
+    );
+    let selected = after.selection();
+    assert_eq!(selected.anchor(after.doc()), caret_in(&after, "two") + 1);
+    assert_eq!(selected.head(after.doc()), caret_in(&after, "three") + 2);
+    // One step back restores the text.
+    let undone = run(&after, &history(true));
+    assert_eq!(
+        to_markdown(undone.schema(), undone.doc()),
+        "one\n\ntwo\n\nthree\n\nfour"
+    );
+}
+
+#[test]
+fn a_block_that_leaves_two_lists_adjacent_keeps_its_own_text() {
+    assert_eq!(
+        down("- a\n\ntext\n\n- b\n\nend", "text").unwrap(),
+        "- a\n- b\n\ntext\n\nend"
+    );
+}

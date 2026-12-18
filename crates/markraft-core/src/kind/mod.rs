@@ -26,6 +26,7 @@ pub mod footnotes;
 pub mod math;
 pub mod reading;
 mod reading_selection;
+pub mod reorder;
 pub mod types;
 
 use std::ops::Range;

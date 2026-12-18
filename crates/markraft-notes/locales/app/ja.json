@@ -82,6 +82,8 @@
     "table": "表",
     "task-list": "タスクリスト",
     "toggle-task": "タスクの完了を切り替える",
+    "move-block-up": "ブロックを上へ移動",
+    "move-block-down": "ブロックを下へ移動",
     "undo": "取り消す",
     "unpin-note": "ノートのピン固定を解除",
     "search-web": "Webで検索",

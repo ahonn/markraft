@@ -411,3 +411,33 @@ fn a_line_between_two_blocks_goes_whole(cx: &mut TestAppContext) {
         h.assert_round_trip(source);
     }
 }
+
+// ⌥↑ and ⌥↓ move the block the caret is in, typing goes on in the moved
+// block, and one undo puts it back.
+#[gpui::test]
+fn option_arrows_move_the_block_under_the_caret(cx: &mut TestAppContext) {
+    let mut h = open_with(cx, &[("move.md", "one\n\ntwo\n\nthree\n")], |_| {});
+    h.keys("cmd-up down cmd-right alt-down");
+    assert_eq!(h.markdown(), "one\n\nthree\n\ntwo");
+    h.type_text("!");
+    assert_eq!(h.markdown(), "one\n\nthree\n\ntwo!");
+    h.keys("alt-up alt-up");
+    assert_eq!(h.markdown(), "two!\n\none\n\nthree");
+    // Nowhere further up to go.
+    h.keys("alt-up");
+    assert_eq!(h.markdown(), "two!\n\none\n\nthree");
+    h.keys("cmd-z");
+    assert_eq!(h.markdown(), "one\n\ntwo!\n\nthree");
+    assert_eq!(h.error(), None);
+}
+
+// ⌘K offers both moves and runs them on the block the caret was in.
+#[gpui::test]
+fn the_command_panel_moves_a_block(cx: &mut TestAppContext) {
+    let mut h = open_with(cx, &[("move.md", "- a\n- b\n  - child\n- c\n")], |_| {});
+    h.keys("cmd-up down");
+    h.keys("cmd-k");
+    h.type_text("move block down");
+    h.keys("enter");
+    assert_eq!(h.markdown(), "- a\n- c\n- b\n  - child");
+}

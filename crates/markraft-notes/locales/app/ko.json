@@ -82,6 +82,8 @@
     "table": "표",
     "task-list": "할 일 목록",
     "toggle-task": "할 일 상태 전환",
+    "move-block-up": "블록 위로 이동",
+    "move-block-down": "블록 아래로 이동",
     "undo": "실행 취소",
     "unpin-note": "노트 고정 해제",
     "search-web": "웹 검색",

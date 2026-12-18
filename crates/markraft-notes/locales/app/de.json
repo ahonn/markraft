@@ -82,6 +82,8 @@
     "table": "Tabelle",
     "task-list": "Aufgabenliste",
     "toggle-task": "Aufgabe umschalten",
+    "move-block-up": "Block nach oben bewegen",
+    "move-block-down": "Block nach unten bewegen",
     "undo": "Widerrufen",
     "unpin-note": "Notiz loslösen",
     "search-web": "Im Web suchen",

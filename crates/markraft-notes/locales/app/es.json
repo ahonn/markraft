@@ -82,6 +82,8 @@
     "table": "Tabla",
     "task-list": "Lista de tareas",
     "toggle-task": "Alternar tarea",
+    "move-block-up": "Mover bloque arriba",
+    "move-block-down": "Mover bloque abajo",
     "undo": "Deshacer",
     "unpin-note": "Desfijar nota",
     "search-web": "Buscar en la web",

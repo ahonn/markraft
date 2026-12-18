@@ -44,6 +44,8 @@ define_icons! {
     Close => "xmark.circle",
     ChevronUp => "chevron.up",
     ChevronDown => "chevron.down",
+    MoveUp => "arrow.up",
+    MoveDown => "arrow.down",
     // The find bar's options: letter case, whole words, and a pattern.
     MatchCase => "textformat",
     WholeWord => "textformat.abc.dottedunderline",

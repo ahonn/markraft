@@ -82,6 +82,8 @@
     "table": "Table",
     "task-list": "Task List",
     "toggle-task": "Toggle Task",
+    "move-block-up": "Move Block Up",
+    "move-block-down": "Move Block Down",
     "undo": "Undo",
     "unpin-note": "Unpin Note",
     "search-web": "Search the Web",
