@@ -16,7 +16,7 @@ const { position, note } = Astro.props;
       <!-- Unmodified Apple artwork: https://tools.applemediaservices.com/api/badges/download-on-the-mac-app-store/black/en-us -->
       <img src="/mac-app-store.svg" alt="Download on the Mac App Store" width="187" height="48" class="h-[46px] w-auto" />
     </a>
-    <a href={downloadUrl} class:list={['btn', downloadEvent(position, 'direct')]}>Download free .dmg</a>
+    <a href={downloadUrl} class:list={['btn', downloadEvent(position, 'direct')]}>Direct download (.dmg)</a>
   </div>
   <p class="font-mono text-[13px] text-subtle">{note}</p>
 </div>
