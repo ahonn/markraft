@@ -13,11 +13,11 @@ import tempfile
 import urllib.request
 
 
-CRATE = "gpui-pre-macos"
-VERSION = "0.3.6"
+CRATE = "gpui_platform_macos"
+VERSION = "0.3.0"
 ARCHIVE_NAME = f"{CRATE}-{VERSION}.crate"
 ARCHIVE_URL = f"https://static.crates.io/crates/{CRATE}/{ARCHIVE_NAME}"
-ARCHIVE_SHA256 = "951d17e41a72067ad2d35c60e08a62e8ad7fa9400b41c802e26cfb459f6c05da"
+ARCHIVE_SHA256 = "c824aeadb7d718d6407c7cb61912844a89e948085419446b641af737657d3afd"
 
 
 def file_hash(path):

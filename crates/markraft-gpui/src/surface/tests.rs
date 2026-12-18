@@ -640,9 +640,11 @@ fn text_presentation_uses_logical_glyph_indices_in_visual_order() {
     let mut runs = original.runs.clone();
     let second_x = runs[0].glyphs[1].position.x;
     // A right-to-left shaped run presents its later logical character first.
-    runs[0].glyphs.reverse();
-    runs[0].glyphs[0].position.x = px(0.);
-    runs[0].glyphs[1].position.x = second_x;
+    let mut glyphs = runs[0].glyphs.to_vec();
+    glyphs.reverse();
+    glyphs[0].position.x = px(0.);
+    glyphs[1].position.x = second_x;
+    runs[0].glyphs = gpui::ShapedGlyphs::from_vec(glyphs);
     **wrapped = Arc::new(gpui::WrappedLineLayout {
         unwrapped_layout: Arc::new(gpui::LineLayout {
             font_size: original.font_size,

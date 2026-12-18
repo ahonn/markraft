@@ -1,6 +1,6 @@
 # GPUI macOS compatibility patch
 
-Markraft keeps a diff against the published `gpui-pre-macos` 0.3.6 package.
+Markraft keeps a diff against the published `gpui_platform_macos` 0.3.0 package.
 The repository does not include a full copy of that package.
 The root `[patch.crates-io]` selects the generated source for both distribution channels.
 No GPUI public Rust interfaces change.
@@ -29,12 +29,12 @@ Cargo cannot apply a diff through `[patch]`, and a Rust build script runs too la
 
 ## Provenance
 
-- Package: [gpui-pre-macos 0.3.6](https://crates.io/crates/gpui-pre-macos/0.3.6)
-- Archive SHA-256: `951d17e41a72067ad2d35c60e08a62e8ad7fa9400b41c802e26cfb459f6c05da`
-- Upstream: [Zed](https://github.com/zed-industries/zed)
-- Snapshot revision from package metadata: `bcf6582ce3500df93a8a39366640173e6786cea6`
+- Package: [gpui_platform_macos 0.3.0](https://crates.io/crates/gpui_platform_macos/0.3.0)
+- Archive SHA-256: `c824aeadb7d718d6407c7cb61912844a89e948085419446b641af737657d3afd`
+- Upstream: [GPUI](https://github.com/zed-industries/gpui)
+- Snapshot revision from package metadata: `531fd5df2f7fb9c6f8406f885c5254dfa5755ba9`
 - License: [Apache-2.0](LICENSE-APACHE). The downloaded source retains its license and notices.
-- Patch: [gpui-pre-macos-0.3.6.patch](gpui-pre-macos-0.3.6.patch)
+- Patch: [gpui_platform_macos-0.3.0.patch](gpui_platform_macos-0.3.0.patch)
 
 ## Changes to upstream
 

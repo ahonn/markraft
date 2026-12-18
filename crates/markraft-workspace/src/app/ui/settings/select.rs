@@ -477,8 +477,8 @@ mod tests {
     use super::{Menu, Selects, Spot, place, step};
     use gpui::{
         Anchor, Bounds, Context, InteractiveElement, IntoElement, ParentElement, Render,
-        ScrollDelta, ScrollWheelEvent, Styled, TestAppContext, VisualTestContext, Window, div,
-        point, px, size,
+        ScrollDelta, ScrollEvent, Styled, TestAppContext, VisualTestContext, Window, div, point,
+        px, size,
     };
 
     /// A button 120 down the window, and its menu open.
@@ -641,7 +641,7 @@ mod tests {
         assert_eq!(cx.debug_bounds("menu").unwrap(), bounds);
 
         let before_wheel = scroll.offset().y;
-        cx.simulate_event(ScrollWheelEvent {
+        cx.simulate_event(ScrollEvent {
             position: bounds.center(),
             delta: ScrollDelta::Pixels(point(px(0.), px(-80.))),
             ..Default::default()

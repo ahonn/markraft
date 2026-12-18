@@ -464,20 +464,60 @@ struct OpenSettings(WindowHandle<SettingsView>);
 
 impl Global for OpenSettings {}
 
+/// Set from the request for the Settings window until it is open, so a second
+/// request in between does not open another.
+struct OpeningSettings;
+
+impl Global for OpeningSettings {}
+
 fn present(link: Link, near: Bounds<Pixels>, display: Option<DisplayId>, cx: &mut App) {
-    let window = match cx.try_global::<OpenSettings>() {
-        Some(open) => open.0,
+    let open = cx.try_global::<OpenSettings>().map(|open| open.0);
+    if open.is_none() && cx.has_global::<OpeningSettings>() {
+        return;
+    }
+    let opening = match open {
+        Some(_) => None,
         None => {
-            let Some(window) = create(link, near, display, cx) else {
+            let Some(opening) = create(link.clone(), near, display, cx) else {
                 return;
             };
-            cx.set_global(OpenSettings(window));
-            window
+            cx.set_global(OpeningSettings);
+            Some(opening)
         }
     };
     // Key status is taken from a later turn: the window was opened unfocused because
     // `makeKeyAndOrderFront:` inside the dispatch that asked for it hangs.
     cx.spawn(async move |cx| {
+        let window = match (open, opening) {
+            (Some(window), _) => Some(window),
+            (None, Some(opening)) => {
+                let opened = opening.await;
+                cx.update(|cx| {
+                    cx.remove_global::<OpeningSettings>();
+                    match opened {
+                        Ok(window) => {
+                            let _ = window.update(cx, |_, window, cx| {
+                                // The traffic light: a close this code never sees otherwise.
+                                window.on_window_should_close(cx, move |_, cx| {
+                                    link.closed(cx);
+                                    true
+                                });
+                            });
+                            cx.set_global(OpenSettings(window));
+                            Some(window)
+                        }
+                        Err(error) => {
+                            log::warn!("the Settings window could not be opened: {error}");
+                            None
+                        }
+                    }
+                })
+            }
+            (None, None) => None,
+        };
+        let Some(window) = window else {
+            return;
+        };
         cx.update(|cx| {
             cx.activate(true);
             let _ = window.update(cx, |view, window, cx| {
@@ -494,7 +534,7 @@ fn create(
     near: Bounds<Pixels>,
     display: Option<DisplayId>,
     cx: &mut App,
-) -> Option<WindowHandle<SettingsView>> {
+) -> Option<Task<gpui::Result<WindowHandle<SettingsView>>>> {
     let app = link.app.upgrade()?;
     let saved = app
         .read(cx)
@@ -529,25 +569,9 @@ fn create(
         window_background: WindowBackgroundAppearance::Opaque,
         ..Default::default()
     };
-    let opened = cx.open_window(options, |window, cx| {
-        cx.new(|cx| SettingsView::new(app, link.clone(), window, cx))
-    });
-    match opened {
-        Ok(handle) => {
-            let _ = handle.update(cx, |_, window, cx| {
-                // The traffic light: a close this code never sees otherwise.
-                window.on_window_should_close(cx, move |_, cx| {
-                    link.closed(cx);
-                    true
-                });
-            });
-            Some(handle)
-        }
-        Err(error) => {
-            log::warn!("the Settings window could not be opened: {error}");
-            None
-        }
-    }
+    Some(cx.open_window(options, move |window, cx| {
+        cx.new(|cx| SettingsView::new(app, link, window, cx))
+    }))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

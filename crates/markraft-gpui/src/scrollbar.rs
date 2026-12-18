@@ -371,13 +371,6 @@ pub struct Shown {
     opacity: f32,
 }
 
-impl IntoElement for Scrollbar {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
-    }
-}
-
 impl Element for Scrollbar {
     type RequestLayoutState = ();
     type PrepaintState = Option<Shown>;

@@ -261,7 +261,10 @@ impl Keys {
                 (key.to_string(), &rest[key.len_utf8()..])
             };
             rest = tail;
-            typed.push(gpui::Keystroke::parse(&spelled).expect("a keystroke"));
+            typed.push(
+                gpui::Keystroke::parse_with_os(&spelled, gpui::OperatingSystem::Mac)
+                    .expect("a keystroke"),
+            );
             let mut context = gpui::KeyContext::default();
             context.add("Markraft");
             crate::describe(&self.state, &mut context);

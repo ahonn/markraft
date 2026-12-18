@@ -659,7 +659,7 @@ pub struct EditorView {
     pub(crate) scroll: ScrollHandle,
     /// The text system the last frame laid out with, which a key that moves
     /// over lines no frame laid out lays them out with; see [`layout`].
-    text_system: RefCell<Option<Arc<gpui::WindowTextSystem>>>,
+    text_system: RefCell<Option<Rc<gpui::WindowTextSystem>>>,
     /// How far down the note the host needs its height exact; see
     /// [`EditorView::set_exact_height`].
     exact_height: Option<Pixels>,
@@ -2940,7 +2940,7 @@ impl Render for EditorView {
             })
             .when(!self.single_line, |this| this.overflow_y_scroll())
             .track_scroll(&self.scroll)
-            .on_scroll_wheel(cx.listener(|this, event: &gpui::ScrollWheelEvent, _, _| {
+            .on_scroll(cx.listener(|this, event: &gpui::ScrollEvent, _, _| {
                 // Scrolling moves the pictures, not the pointer.
                 this.pointer = Some(event.position);
                 this.rehover.set(true);

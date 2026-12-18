@@ -186,10 +186,13 @@ mod tests {
                 assert_eq!(image.size(0).width.0, expected_side);
                 assert_eq!(image.size(0).height.0, expected_side);
                 assert!(
-                    pixels.chunks_exact(4).any(|p| p[3] > 0),
+                    pixels.as_chunks::<4>().0.iter().any(|p| p[3] > 0),
                     "empty {kind:?} at {extent} x {scale}"
                 );
-                assert!(pixels.chunks_exact(4).any(|p| p[3] == 0), "opaque {kind:?}");
+                assert!(
+                    pixels.as_chunks::<4>().0.iter().any(|p| p[3] == 0),
+                    "opaque {kind:?}"
+                );
             }
         }
     }
@@ -208,7 +211,9 @@ mod tests {
         assert!(
             red.as_bytes(0)
                 .unwrap()
-                .chunks_exact(4)
+                .as_chunks::<4>()
+                .0
+                .iter()
                 .any(|p| p[2] > 200 && p[0] < 10 && p[3] > 200)
         );
     }

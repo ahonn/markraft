@@ -72,7 +72,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           ref: ${{ needs.tag.outputs.sha }}
-      - uses: dtolnay/rust-toolchain@1.95.0
+      - uses: dtolnay/rust-toolchain@1.100.0
         with:
           targets: ${{ matrix.target }}
       # No Rust cache: caches saved from a tag or pull request ref are never seen by
@@ -106,7 +106,7 @@ jobs:
         run: |
           test "$GITHUB_REPOSITORY" = 'ahonn/markraft'
           test "$(gh repo view --json visibility --jq .visibility)" = PUBLIC
-      - uses: dtolnay/rust-toolchain@1.95.0
+      - uses: dtolnay/rust-toolchain@1.100.0
         with:
           targets: aarch64-apple-darwin, x86_64-apple-darwin
       # A prebuilt binary; building it from source took minutes.

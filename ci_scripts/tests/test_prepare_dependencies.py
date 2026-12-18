@@ -31,7 +31,7 @@ class PrepareDependenciesTests(unittest.TestCase):
         self.addCleanup(self.temporary_directory.cleanup)
         self.root = Path(self.temporary_directory.name)
         (self.root / "patches").mkdir()
-        self.patch_file = self.root / "patches/gpui-pre-macos-0.3.6.patch"
+        self.patch_file = self.root / "patches/gpui_platform_macos-0.3.0.patch"
         self.patch_file.write_bytes(VALID_PATCH)
         self.directory = self.root / ".build/dependencies"
         self.directory.mkdir(parents=True)
@@ -46,8 +46,8 @@ class PrepareDependenciesTests(unittest.TestCase):
         self.addCleanup(self.download.stop)
 
     def write_archive(self, additional=None):
-        files = {"gpui-pre-macos-0.3.6/Cargo.toml": b'[package]\nname = "gpui-pre-macos"\n',
-                 "gpui-pre-macos-0.3.6/src/window.rs": b"private_api\n"}
+        files = {"gpui_platform_macos-0.3.0/Cargo.toml": b'[package]\nname = "gpui_platform_macos"\n',
+                 "gpui_platform_macos-0.3.0/src/window.rs": b"private_api\n"}
         if additional:
             files.update(additional)
         with tarfile.open(self.archive, "w:gz") as archive:
@@ -126,7 +126,7 @@ class PrepareDependenciesTests(unittest.TestCase):
         self.assertFalse(extra.exists())
 
     def test_archive_traversal_is_rejected_before_extraction(self):
-        self.write_archive({"gpui-pre-macos-0.3.6/../../escaped": b"unsafe"})
+        self.write_archive({"gpui_platform_macos-0.3.0/../../escaped": b"unsafe"})
         with patch.object(PREPARE, "ARCHIVE_SHA256", hashlib.sha256(self.archive.read_bytes()).hexdigest()):
             with self.assertRaisesRegex(ValueError, "Unsafe archive member"):
                 PREPARE.prepare(self.root)
@@ -135,7 +135,7 @@ class PrepareDependenciesTests(unittest.TestCase):
 
     def test_archive_symlink_is_rejected(self):
         with tarfile.open(self.archive, "w:gz") as archive:
-            member = tarfile.TarInfo("gpui-pre-macos-0.3.6/src")
+            member = tarfile.TarInfo("gpui_platform_macos-0.3.0/src")
             member.type = tarfile.SYMTYPE
             member.linkname = "../../outside"
             archive.addfile(member)

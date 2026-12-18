@@ -173,10 +173,8 @@ fn placeholder(
     }
     let (base, offset) = if let Some(offset) = lower.strip_prefix("date") {
         (at, offset)
-    } else if let Some(offset) = lower.strip_prefix("time") {
-        (now, offset)
     } else {
-        return None;
+        (now, lower.strip_prefix("time")?)
     };
     // The unit keeps its case: `M` is a month and `m` a minute.
     let offset_raw = head[head.len() - offset.len()..].trim();

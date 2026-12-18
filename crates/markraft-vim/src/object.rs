@@ -139,8 +139,10 @@ fn quoted(
         .map(|(index, _)| index)
         .collect();
     let pairs: Vec<(usize, usize)> = quotes
-        .chunks_exact(2)
-        .map(|pair| (pair[0], pair[1]))
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|&[open, close]| (open, close))
         .collect();
     let (open, close) = pairs
         .iter()

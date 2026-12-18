@@ -138,7 +138,8 @@ impl Harness<'_> {
     /// does not do. Text is what [`Harness::type_text`] is for.
     pub(crate) fn keys(&mut self, keys: &str) {
         for key in keys.split_whitespace() {
-            let keystroke = gpui::Keystroke::parse(key).expect("a keystroke");
+            let keystroke = gpui::Keystroke::parse_with_os(key, gpui::OperatingSystem::Mac)
+                .expect("a keystroke");
             let m = &keystroke.modifiers;
             let texts = keystroke.key.chars().count() == 1
                 && !(m.platform || m.control || m.alt || m.function);

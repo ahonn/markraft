@@ -60,7 +60,7 @@ For local archives, use the `Markraft-Store` scheme in `Markraft.xcodeproj`.
 The preparation hooks install rustup 1.28.2 from the official Rust distribution
 server. They verify its SHA-256 digest against the pinned digest for the host
 architecture. `rust-toolchain.toml` selects the compiler version, currently
-1.95.0. Both macOS targets, rustfmt, and clippy are installed.
+1.100.0. Both macOS targets, rustfmt, and clippy are installed.
 
 Both preparation hooks also download and apply the [pinned GPUI patch](../patches/README.md).
 The local Xcode build phase uses the same script before Cargo starts.
@@ -88,7 +88,7 @@ These commands select the store feature for the entire workspace check.
 They do not download Sparkle. The existing GitHub CI workflow remains responsible
 for its direct-distribution checks.
 
-Tests use four threads. GPUI 0.3.6 test teardown retains visual contexts and their
+Tests use four threads. GPUI test teardown retains visual contexts and their
 file handles until the test process exits. This exceeds the initial 256-file
 limit in some Cloud shells.
 As a workaround, the hook raises the soft limit to at least 4,096 and logs the value.

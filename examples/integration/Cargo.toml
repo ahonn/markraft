@@ -8,7 +8,7 @@ publish = false
 
 # Cargo reads patches from the consumer's workspace root.
 [patch.crates-io]
-gpui-pre-macos = { path = "../../.build/dependencies/gpui-pre-macos" }
+gpui_platform_macos = { path = "../../.build/dependencies/gpui_platform_macos" }
 
 [profile.dev]
 debug = 1

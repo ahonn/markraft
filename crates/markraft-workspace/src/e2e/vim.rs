@@ -190,7 +190,7 @@ fn every_vim_binding_is_what_its_keys_run_in_each_mode(cx: &mut TestAppContext) 
             let keys = binding
                 .keystrokes()
                 .iter()
-                .map(|key| key.inner().unparse())
+                .map(|key| key.inner().unparse(gpui::OperatingSystem::Mac))
                 .collect::<Vec<_>>()
                 .join(" ");
             assert!(

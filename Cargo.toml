@@ -22,9 +22,9 @@ license = "MIT"
 repository = "https://github.com/ahonn/markraft"
 
 [workspace.dependencies]
-gpui = { package = "gpui-pre", version = "=0.3.6" }
-gpui_platform = { package = "gpui-pre-platform", version = "=0.3.6", features = ["font-kit", "runtime_shaders"] }
-gpui-base = "=0.6.6"
+gpui = "=0.3.0"
+gpui_platform = { version = "=0.3.0", features = ["font-kit", "runtime_shaders"] }
+gpui-base = "=1.0.0"
 markraft-core = { path = "crates/markraft-core" }
 markraft-commonmark = { path = "crates/markraft-commonmark" }
 markraft-math = { path = "crates/markraft-math" }
@@ -57,4 +57,4 @@ strip = "none"
 
 # Run python3 scripts/prepare-dependencies.py before Cargo. See patches/README.md.
 [patch.crates-io]
-gpui-pre-macos = { path = ".build/dependencies/gpui-pre-macos" }
+gpui_platform_macos = { path = ".build/dependencies/gpui_platform_macos" }

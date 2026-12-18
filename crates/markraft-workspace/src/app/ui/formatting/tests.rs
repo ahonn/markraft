@@ -107,7 +107,7 @@ fn repeated_count_clicks_preserve_the_note_selection(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn the_wheel_lights_the_row_it_brings_under_a_resting_pointer(cx: &mut TestAppContext) {
-    use gpui::{ScrollDelta, ScrollWheelEvent, point, px};
+    use gpui::{ScrollDelta, ScrollEvent, point, px};
 
     let notes: Vec<(String, String)> = (0..20)
         .map(|n| (format!("{n:02}.md"), format!("Note {n:02}")))
@@ -137,7 +137,7 @@ fn the_wheel_lights_the_row_it_brings_under_a_resting_pointer(cx: &mut TestAppCo
     assert!(bounds.contains(&pointer));
 
     // The pointer rests while the list moves three rows under it.
-    h.cx.simulate_event(ScrollWheelEvent {
+    h.cx.simulate_event(ScrollEvent {
         position: pointer,
         delta: ScrollDelta::Pixels(point(px(0.), px(-174.))),
         ..Default::default()

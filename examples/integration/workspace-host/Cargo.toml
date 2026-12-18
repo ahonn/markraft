@@ -8,7 +8,7 @@ publish.workspace = true
 markraft-notes = { path = "../../../crates/markraft-notes" }
 markraft-sqlite-example = { path = "../sqlite-backend" }
 markraft-workspace = { path = "../../../crates/markraft-workspace" }
-gpui = { package = "gpui-pre", version = "=0.3.6" }
-gpui_platform = { package = "gpui-pre-platform", version = "=0.3.6", features = ["font-kit", "runtime_shaders"] }
+gpui = "=0.3.0"
+gpui_platform = { version = "=0.3.0", features = ["font-kit", "runtime_shaders"] }
 tempfile = "3"
 serde_json = "1"

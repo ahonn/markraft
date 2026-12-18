@@ -14,7 +14,7 @@ python3 -m unittest discover -s "$SCRIPT_DIRECTORY/tests" -v
 # Sparkle just to run the direct-distribution gate in a store-only workflow.
 cargo clippy --workspace --all-targets --locked \
   --no-default-features --features markraft-app/mac-app-store -- -D warnings
-# GPUI 0.3.6 test teardown retains visual contexts and their file handles.
+# GPUI test teardown retains visual contexts and their file handles.
 # Cloud shells can start at 256, even when the hard limit permits more.
 MARKRAFT_TEST_FILE_LIMIT="$(ulimit -Sn)"
 if [[ "$MARKRAFT_TEST_FILE_LIMIT" != "unlimited" && "$MARKRAFT_TEST_FILE_LIMIT" -lt 4096 ]]; then

@@ -700,13 +700,6 @@ pub(crate) struct AnchoredOverlay {
 /// Space kept between a popup and the window's edges.
 pub(crate) const OVERLAY_MARGIN: Pixels = px(8.);
 
-impl IntoElement for AnchoredOverlay {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
-    }
-}
-
 impl Element for AnchoredOverlay {
     type RequestLayoutState = LayoutId;
     type PrepaintState = ();

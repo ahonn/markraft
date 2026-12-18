@@ -1,99 +1,114 @@
 --- a/src/window.rs
 +++ b/src/window.rs
-@@ -74,22 +74,19 @@
+@@ -49,7 +49,6 @@
+     NSWindowButton, NSWindowCollectionBehavior, NSWindowOcclusionState, NSWindowOrderingMode,
+     NSWindowStyleMask, NSWindowTitleVisibility, NSWorkspace,
+ };
+-use objc2_core_graphics::CGColor;
+ use objc2_foundation::{
+     NSArray, NSInteger, NSNotFound, NSOperatingSystemVersion, NSPoint, NSProcessInfo, NSRect,
+     NSRunLoop, NSRunLoopCommonModes, NSSize, NSString, NSUInteger, NSURL,
+@@ -68,7 +67,7 @@
      ptr::{self, NonNull},
-     rc::Rc,
+     rc::{Rc, Weak},
      sync::{
--        Arc, Once, Weak,
-+        Arc, Weak,
+-        Arc, Once,
++        Arc,
          atomic::{AtomicBool, Ordering},
      },
      time::Duration,
- };
+@@ -78,14 +77,11 @@
  
- const WINDOW_STATE_IVAR: &str = "windowState";
--
+ const WINDOW_STATE_IVAR: &CStr = c"windowState";
+ 
 -static RESTORES_WORKSPACE_AT_LAUNCH_DEFAULT: Once = Once::new();
+-
+ static mut WINDOW_CLASS: *const AnyClass = ptr::null();
+ static mut PANEL_CLASS: *const AnyClass = ptr::null();
+ static mut VIEW_CLASS: *const AnyClass = ptr::null();
+ static mut BLURRED_VIEW_CLASS: *const AnyClass = ptr::null();
+ static mut WINDOW_STATE_ARCHIVER_DELEGATE_CLASS: *const AnyClass = ptr::null();
+-static mut WINDOW_STATE_UNARCHIVER_CLASS: *const AnyClass = ptr::null();
  
- static mut WINDOW_CLASS: *const Class = ptr::null();
- static mut PANEL_CLASS: *const Class = ptr::null();
- static mut VIEW_CLASS: *const Class = ptr::null();
- static mut BLURRED_VIEW_CLASS: *const Class = ptr::null();
- static mut WINDOW_STATE_ARCHIVER_DELEGATE_CLASS: *const Class = ptr::null();
--static mut WINDOW_STATE_UNARCHIVER_CLASS: *const Class = ptr::null();
- 
+ // WindowLevel const value ref: https://docs.rs/core-graphics2/0.4.1/src/core_graphics2/window_level.rs.html
  #[allow(non_upper_case_globals)]
- const NSWindowStyleMaskNonactivatingPanel: NSWindowStyleMask =
-@@ -285,9 +282,8 @@
+@@ -264,8 +260,8 @@
              );
  
              decl.add_method(
 -                sel!(_opaqueRectForWindowMoveWhenInTitlebar),
--                opaque_rect_for_window_move_when_in_titlebar
--                    as extern "C" fn(&Object, Sel) -> NSRect,
+-                opaque_rect_for_window_move_when_in_titlebar as extern "C" fn(_, Sel) -> NSRect,
 +                sel!(mouseDownCanMoveWindow),
-+                mouse_down_can_move_window as extern "C" fn(&Object, Sel) -> BOOL,
++                mouse_down_can_move_window as extern "C" fn(_, Sel) -> Bool,
              );
  
              decl.add_method(
-@@ -301,10 +297,6 @@
+@@ -281,10 +277,6 @@
              decl.add_method(
                  sel!(initWithFrame:),
-                 blurred_view_init_with_frame as extern "C" fn(&Object, Sel, NSRect) -> id,
+                 blurred_view_init_with_frame as extern "C" fn(_, Sel, NSRect) -> *mut AnyObject,
 -            );
 -            decl.add_method(
 -                sel!(updateLayer),
--                blurred_view_update_layer as extern "C" fn(&Object, Sel),
+-                blurred_view_update_layer as extern "C" fn(_, Sel),
              );
              decl.register()
          };
-@@ -315,16 +307,6 @@
-                 sel!(archiver:willEncodeObject:),
-                 window_state_archiver_will_encode_object
-                     as extern "C" fn(&Object, Sel, id, id) -> id,
--            );
--            decl.register()
--        };
+@@ -298,17 +290,6 @@
+             );
+             decl.register()
+         };
 -        WINDOW_STATE_UNARCHIVER_CLASS = {
 -            let mut decl =
--                ClassDecl::new("GPUIWindowStateKeyedUnarchiver", class!(NSKeyedUnarchiver))
+-                ClassBuilder::new(c"GPUIWindowStateKeyedUnarchiver", class!(NSKeyedUnarchiver))
 -                    .unwrap();
 -            decl.add_method(
 -                sel!(_windowRestorationOptions),
--                window_state_unarchiver_restoration_options as extern "C" fn(&Object, Sel) -> id,
-             );
-             decl.register()
-         };
-@@ -353,28 +335,6 @@
-             nil
-         } else {
-             object
--        }
--    }
--}
--
+-                window_state_unarchiver_restoration_options
+-                    as extern "C" fn(_, Sel) -> *mut AnyObject,
+-            );
+-            decl.register()
+-        };
+     }
+ }
+ 
+@@ -338,35 +319,6 @@
+     }
+ }
+ 
 -// Override of the private `_windowRestorationOptions` on our NSKeyedUnarchiver subclass.
 -// Returning a default-initialized `NSWindowRestorationOptions` tells AppKit to restore the
 -// window to its original Space. This is the macOS 15+ path (FB15644170: the
 -// `NSWindowRestoresWorkspaceAtLaunch` user default no longer works there).
--extern "C" fn window_state_unarchiver_restoration_options(_this: &Object, _sel: Sel) -> id {
--    if !is_macos_version_at_least(NSOperatingSystemVersion::new(15, 0, 0)) {
--        return nil;
+-extern "C" fn window_state_unarchiver_restoration_options(
+-    _this: &AnyObject,
+-    _sel: Sel,
+-) -> *mut AnyObject {
+-    if !is_macos_version_at_least(NSOperatingSystemVersion {
+-        majorVersion: 15,
+-        minorVersion: 0,
+-        patchVersion: 0,
+-    }) {
+-        return ptr::null_mut();
 -    }
 -    // SAFETY: we look the class up by name and only send it `alloc`/`init`/`autorelease`, all of
 -    // which have the standard `-> id` signature. Returning `nil` when the class is absent is valid.
 -    unsafe {
--        match Class::get("NSWindowRestorationOptions") {
+-        match AnyClass::get(c"NSWindowRestorationOptions") {
 -            Some(class) => {
--                let options: id = msg_send![class, alloc];
--                let options: id = msg_send![options, init];
+-                let options: *mut AnyObject = msg_send![class, alloc];
+-                let options: *mut AnyObject = msg_send![options, init];
 -                msg_send![options, autorelease]
 -            }
--            None => nil,
-         }
-     }
- }
-@@ -692,10 +652,8 @@
+-            None => ptr::null_mut(),
+-        }
+-    }
+-}
+-
+ pub(crate) fn convert_mouse_position(position: NSPoint, window_height: Pixels) -> Point<Pixels> {
+     point(
+         px(position.x as f32),
+@@ -697,10 +649,8 @@
      external_files_dragged: bool,
      // Whether the next left-mouse click is also the focusing click.
      first_mouse: bool,
@@ -106,54 +121,62 @@
      app_owns_titlebar_drag: bool,
      fullscreen_restore_bounds: Bounds<Pixels>,
      is_exiting_fullscreen: bool,
-@@ -1579,25 +1537,8 @@
+@@ -1699,33 +1649,10 @@
+                     state.len()
+                 );
                  return;
-             }
- 
+-            }
+-
 -            // On macOS < 15 the `NSWindowRestoresWorkspaceAtLaunch` user default controls whether
 -            // the window is restored to its original Space. On macOS 15+ that default is broken
 -            // (FB15644170), and the `_windowRestorationOptions` override on our unarchiver subclass
 -            // handles it instead.
--            if !is_macos_version_at_least(NSOperatingSystemVersion::new(15, 0, 0)) {
+-            if !is_macos_version_at_least(NSOperatingSystemVersion {
+-                majorVersion: 15,
+-                minorVersion: 0,
+-                patchVersion: 0,
+-            }) {
 -                RESTORES_WORKSPACE_AT_LAUNCH_DEFAULT.call_once(|| {
--                    let defaults: id = NSUserDefaults::standardUserDefaults();
+-                    let defaults: *mut AnyObject =
+-                        msg_send![class!(NSUserDefaults), standardUserDefaults];
 -                    let key = ns_string("NSWindowRestoresWorkspaceAtLaunch");
--                    let yes_value: id = msg_send![class!(NSNumber), numberWithBool: YES];
--                    let dict: id = msg_send![
+-                    let yes_value: *mut AnyObject =
+-                        msg_send![class!(NSNumber), numberWithBool: Bool::YES];
+-                    let dict: *mut AnyObject = msg_send![
 -                        class!(NSDictionary),
--                        dictionaryWithObject: yes_value
+-                        dictionaryWithObject: yes_value,
 -                        forKey: key
 -                    ];
 -                    let _: () = msg_send![defaults, registerDefaults: dict];
 -                });
--            }
--
--            let unarchiver: id = msg_send![WINDOW_STATE_UNARCHIVER_CLASS, alloc];
+             }
+ 
+-            let unarchiver: *mut AnyObject = msg_send![WINDOW_STATE_UNARCHIVER_CLASS, alloc];
 +            // Restore through public AppKit APIs. The system decides Space placement.
-+            let unarchiver: id = msg_send![class!(NSKeyedUnarchiver), alloc];
-             let mut error: id = nil;
-             let unarchiver: id =
-                 msg_send![unarchiver, initForReadingFromData: data error: &mut error];
-@@ -2183,15 +2124,9 @@
++            let unarchiver: *mut AnyObject = msg_send![class!(NSKeyedUnarchiver), alloc];
+             let mut error: *mut AnyObject = ptr::null_mut::<AnyObject>();
+             let unarchiver: *mut AnyObject =
+                 msg_send![unarchiver, initForReadingFromData: data, error: &mut error];
+@@ -2434,15 +2361,9 @@
                              }
                              "Fill" => {
                                  if is_resizable {
 -                                    // Unlike `zoom:`, AppKit's private Fill action honors the system's
 -                                    // "Tiled windows have margins" setting.
--                                    let responds_to_zoom_fill: BOOL =
+-                                    let responds_to_zoom_fill: Bool =
 -                                        msg_send![window, respondsToSelector: sel!(_zoomFill:)];
--                                    if responds_to_zoom_fill == YES {
--                                        let _: () = msg_send![window, _zoomFill: nil];
+-                                    if responds_to_zoom_fill == Bool::YES {
+-                                        let _: () = msg_send![window, _zoomFill: ptr::null_mut::<AnyObject>()];
 -                                    } else {
--                                        window.zoom_(nil);
+-                                        let _: () = msg_send![window, zoom: ptr::null_mut::<AnyObject>()];
 -                                    }
 +                                    // Public zoom preserves toggle behavior on macOS 13+.
 +                                    // System tiling margins are not exposed by this API.
-+                                    window.zoom_(nil);
++                                    let _: () = msg_send![window, zoom: ptr::null_mut::<AnyObject>()];
                                  }
                              }
                              _ => {
-@@ -2533,13 +2468,22 @@
+@@ -2843,13 +2764,29 @@
              CursorStyle::ResizeUp => msg_send![class!(NSCursor), resizeUpCursor],
              CursorStyle::ResizeDown => msg_send![class!(NSCursor), resizeDownCursor],
  
@@ -167,24 +190,31 @@
 +            // Public diagonal frame cursors were introduced in macOS 15. On older
 +            // systems use a crosshair without depending on private AppKit selectors.
 +            CursorStyle::ResizeUpLeftDownRight | CursorStyle::ResizeUpRightDownLeft => {
-+                if is_macos_version_at_least(NSOperatingSystemVersion::new(15, 0, 0)) {
++                if is_macos_version_at_least(NSOperatingSystemVersion {
++                    majorVersion: 15,
++                    minorVersion: 0,
++                    patchVersion: 0,
++                }) {
 +                    // NSCursorFrameResizePositionTopLeft / TopRight and
 +                    // NSCursorFrameResizeDirectionsAll, from AppKit's NSCursor.h.
-+                    let position: NSUInteger = match cursor_style {
++                    let position: NSUInteger = match style {
 +                        CursorStyle::ResizeUpLeftDownRight => (1 << 0) | (1 << 1),
 +                        _ => (1 << 0) | (1 << 3),
 +                    };
 +                    let directions: NSUInteger = (1 << 0) | (1 << 1);
-+                    msg_send![class!(NSCursor), frameResizeCursorFromPosition: position
-+                        inDirections: directions]
++                    msg_send![
++                        class!(NSCursor),
++                        frameResizeCursorFromPosition: position,
++                        inDirections: directions
++                    ]
 +                } else {
 +                    msg_send![class!(NSCursor), crosshairCursor]
 +                }
              }
  
              CursorStyle::IBeamCursorForVerticalLayout => {
-@@ -3503,22 +3447,15 @@
-     YES
+@@ -4004,22 +3941,15 @@
+     Bool::YES
  }
  
 -// Reports which region of the view AppKit should treat as app-owned titlebar content
@@ -195,60 +225,64 @@
 -// Otherwise we return an empty rect so AppKit's native titlebar dragging keeps working.
 -// This is independent of `NSWindow.isMovable`, so the Window-menu tiling items stay
 -// enabled regardless.
--extern "C" fn opaque_rect_for_window_move_when_in_titlebar(this: &Object, _: Sel) -> NSRect {
+-extern "C" fn opaque_rect_for_window_move_when_in_titlebar(this: &AnyObject, _: Sel) -> NSRect {
 -    let zero_rect = NSRect::new(NSPoint::new(0., 0.), NSSize::new(0., 0.));
 +// Keep manual window dragging available without relying on AppKit's internal
 +// titlebar hit-testing hooks. The superclass retains native behavior for other views.
-+extern "C" fn mouse_down_can_move_window(this: &Object, _: Sel) -> BOOL {
++extern "C" fn mouse_down_can_move_window(this: &AnyObject, _: Sel) -> Bool {
      let window_state = unsafe { get_window_state(this) };
      let app_owns_titlebar_drag = window_state.as_ref().lock().app_owns_titlebar_drag;
      if app_owns_titlebar_drag {
 -        unsafe { msg_send![this, bounds] }
-+        NO
++        Bool::NO
      } else {
 -        zero_rect
 +        unsafe { msg_send![super(this, class!(NSView)), mouseDownCanMoveWindow] }
      }
  }
  
-@@ -3743,67 +3680,6 @@
-     }
- }
- 
--extern "C" fn blurred_view_update_layer(this: &Object, _: Sel) {
+@@ -4296,68 +4226,6 @@
+         let _: () = msg_send![view, setBlendingMode: NSVisualEffectBlendingMode::BehindWindow];
+         let _: () = msg_send![view, setState: NSVisualEffectState::Active];
+         view
+-    }
+-}
+-
+-extern "C" fn blurred_view_update_layer(this: &AnyObject, _: Sel) {
 -    unsafe {
 -        let _: () = msg_send![super(this, class!(NSVisualEffectView)), updateLayer];
--        let layer: id = msg_send![this, layer];
+-        let layer: *mut AnyObject = msg_send![this, layer];
 -        if !layer.is_null() {
 -            remove_layer_background(layer);
 -        }
 -    }
 -}
 -
--unsafe fn remove_layer_background(layer: id) {
+-unsafe fn remove_layer_background(layer: *mut AnyObject) {
 -    unsafe {
--        let _: () = msg_send![layer, setBackgroundColor:nil];
+-        let _: () = msg_send![layer, setBackgroundColor: None::<&CGColor>];
 -
--        let class_name: id = msg_send![layer, className];
--        if class_name.isEqualToString("CAChameleonLayer") {
+-        let class_name: *mut AnyObject = msg_send![layer, className];
+-        if msg_send![class_name, isEqualToString: ns_string("CAChameleonLayer")] {
 -            // Remove the desktop tinting effect.
--            let _: () = msg_send![layer, setHidden: YES];
+-            let _: () = msg_send![layer, setHidden: Bool::YES];
 -            return;
 -        }
 -
--        let filters: id = msg_send![layer, filters];
+-        let filters: *mut AnyObject = msg_send![layer, filters];
 -        if !filters.is_null() {
 -            // Remove the increased saturation.
 -            // The effect of a `CAFilter` or `CIFilter` is determined by its name, and the
 -            // `description` reflects its name and some parameters. Currently `NSVisualEffectView`
 -            // uses a `CAFilter` named "colorSaturate". If one day they switch to `CIFilter`, the
 -            // `description` will still contain "Saturat" ("... inputSaturation = ...").
--            let test_string: id = ns_string("Saturat");
--            let count = NSArray::count(filters);
+-            let test_string: *mut AnyObject = ns_string("Saturat");
+-            let count: NSUInteger = msg_send![filters, count];
 -            for i in 0..count {
--                let description: id = msg_send![filters.objectAtIndex(i), description];
--                let hit: BOOL = msg_send![description, containsString: test_string];
--                if hit == NO {
+-                let filter: *mut AnyObject = msg_send![filters, objectAtIndex: i];
+-                let description: *mut AnyObject = msg_send![filter, description];
+-                let hit: Bool = msg_send![description, containsString: test_string];
+-                if hit == Bool::NO {
 -                    continue;
 -                }
 -
@@ -256,26 +290,23 @@
 -                    location: 0,
 -                    length: count,
 -                };
--                let indices: id = msg_send![class!(NSMutableIndexSet), indexSet];
+-                let indices: *mut AnyObject = msg_send![class!(NSMutableIndexSet), indexSet];
 -                let _: () = msg_send![indices, addIndexesInRange: all_indices];
 -                let _: () = msg_send![indices, removeIndex:i];
--                let filtered: id = msg_send![filters, objectsAtIndexes: indices];
+-                let filtered: *mut AnyObject = msg_send![filters, objectsAtIndexes: indices];
 -                let _: () = msg_send![layer, setFilters: filtered];
 -                break;
 -            }
 -        }
 -
--        let sublayers: id = msg_send![layer, sublayers];
+-        let sublayers: *mut AnyObject = msg_send![layer, sublayers];
 -        if !sublayers.is_null() {
--            let count = NSArray::count(sublayers);
+-            let count: NSUInteger = msg_send![sublayers, count];
 -            for i in 0..count {
--                let sublayer = sublayers.objectAtIndex(i);
+-                let sublayer: *mut AnyObject = msg_send![sublayers, objectAtIndex: i];
 -                remove_layer_background(sublayer);
 -            }
 -        }
--    }
--}
--
- extern "C" fn add_titlebar_accessory_view_controller(this: &Object, _: Sel, view_controller: id) {
-     unsafe {
-         let _: () = msg_send![super(this, class!(NSWindow)), addTitlebarAccessoryViewController: view_controller];
+     }
+ }
+ 

@@ -176,7 +176,7 @@ fn render_frame(frame: Frame) -> (Arc<RenderImage>, Duration) {
     let delay = delay_of(&frame);
     let mut frame = frame;
     // The atlas takes BGRA.
-    for pixel in frame.buffer_mut().chunks_exact_mut(4) {
+    for pixel in frame.buffer_mut().as_chunks_mut::<4>().0 {
         pixel.swap(0, 2);
     }
     (Arc::new(RenderImage::new(vec![frame])), delay)

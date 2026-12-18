@@ -256,10 +256,10 @@ An application quit hook is a fallback, not the only close path for an embedded 
 ## GPUI dependency identity
 
 Use the same GPUI package and version as the component.
-This checkout pins `gpui-pre` and `gpui-pre-platform` to `0.3.6`.
+This checkout pins `gpui` and `gpui_platform` to `0.3.0`.
 Matching Rust type names from different GPUI packages do not make those types interchangeable.
 
-Markraft also applies a local macOS patch to `gpui-pre-macos`.
+Markraft also applies a local macOS patch to `gpui_platform_macos`.
 Cargo reads patches from the final consumer's workspace root.
 The external consumer manifest repeats that patch and points to the prepared source.
 Run `python3 scripts/prepare-dependencies.py` before checking the example.

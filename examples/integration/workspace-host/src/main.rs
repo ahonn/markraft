@@ -288,41 +288,46 @@ fn main() {
         bind_workspace_keys(cx);
         cx.bind_keys([KeyBinding::new("cmd-q", QuitHost, None)]);
         cx.set_menus([Menu::new("Example host").items([MenuItem::action("Quit", QuitHost)])]);
-        let window = cx
-            .open_window(
-                WindowOptions {
-                    titlebar: Some(TitlebarOptions {
-                        title: Some("Markraft integration host".into()),
-                        ..Default::default()
-                    }),
-                    window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
-                        None,
-                        size(px(800.), px(620.)),
-                        cx,
-                    ))),
+        let opening = cx.open_window(
+            WindowOptions {
+                titlebar: Some(TitlebarOptions {
+                    title: Some("Markraft integration host".into()),
                     ..Default::default()
-                },
-                move |window, cx| {
-                    let host = cx.new(|cx| Host::new(storage, window, cx));
-                    let weak = host.downgrade();
-                    window.on_window_should_close(cx, move |window, cx| {
-                        let _ = weak.update(cx, |host, cx| host.close(true, window, cx));
-                        false
+                }),
+                window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
+                    None,
+                    size(px(800.), px(620.)),
+                    cx,
+                ))),
+                ..Default::default()
+            },
+            move |window, cx| {
+                let host = cx.new(|cx| Host::new(storage, window, cx));
+                let weak = host.downgrade();
+                window.on_window_should_close(cx, move |window, cx| {
+                    let _ = weak.update(cx, |host, cx| host.close(true, window, cx));
+                    false
+                });
+                host
+            },
+        );
+        // The window opens in a later turn. The quit action needs its handle.
+        cx.spawn(async move |cx| {
+            let window = opening.await.expect("open the host window");
+            cx.update(|cx| {
+                cx.on_action(move |_: &QuitHost, cx| {
+                    // Keyboard dispatch already borrows this window. Update it after dispatch ends.
+                    cx.defer(move |cx| {
+                        if let Err(error) = window.update(cx, |host, window, cx| {
+                            host.close(true, window, cx);
+                        }) {
+                            eprintln!("The host quit request could not reach its window: {error}");
+                        }
                     });
-                    host
-                },
-            )
-            .expect("open the host window");
-        cx.on_action(move |_: &QuitHost, cx| {
-            // Keyboard dispatch already borrows this window. Update it after dispatch ends.
-            cx.defer(move |cx| {
-                if let Err(error) = window.update(cx, |host, window, cx| {
-                    host.close(true, window, cx);
-                }) {
-                    eprintln!("The host quit request could not reach its window: {error}");
-                }
+                });
             });
-        });
+        })
+        .detach();
         cx.activate(true);
     });
 }

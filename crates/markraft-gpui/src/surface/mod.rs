@@ -278,12 +278,6 @@ pub(crate) struct SurfacePrepaint {
     strips: Vec<(usize, Bounds<Pixels>)>,
     table_scrollbars: Vec<AnyElement>,
 }
-impl IntoElement for EditorSurface {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
-    }
-}
 impl Element for EditorSurface {
     type RequestLayoutState = ();
     type PrepaintState = SurfacePrepaint;
@@ -1024,7 +1018,7 @@ fn route_table_wheel(
     let strips = strips.to_vec();
     let editor = editor.clone();
     let line_height = window.line_height();
-    window.on_mouse_event(move |event: &ScrollWheelEvent, phase, _, cx| {
+    window.on_mouse_event(move |event: &ScrollEvent, phase, _, cx| {
         let delta = event.delta.pixel_delta(line_height);
         // Only a gesture that is mostly sideways; the stray x of a vertical
         // swipe would otherwise drag the grid along with the note.

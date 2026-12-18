@@ -76,15 +76,27 @@ pub(super) fn reserve_inline_widths(
     if !f32::from(adjusted_width).is_finite() {
         return false;
     }
-    let mut runs = layout.runs.clone();
+    // A run's glyphs are read-only where they stand, so each run is moved
+    // as a list and put back.
+    let mut moved: Vec<Vec<gpui::ShapedGlyph>> =
+        layout.runs.iter().map(|run| run.glyphs.to_vec()).collect();
     let mut changes = changes.into_iter().peekable();
     let mut shift = Pixels::ZERO;
     for (visual, (run, at, _)) in glyphs.iter().enumerate() {
         while changes.peek().is_some_and(|(end, _)| *end <= visual) {
             shift += changes.next().expect("a pending width change exists").1;
         }
-        runs[*run].glyphs[*at].position.x += shift;
+        moved[*run][*at].position.x += shift;
     }
+    let runs = layout
+        .runs
+        .iter()
+        .zip(moved)
+        .map(|(run, glyphs)| gpui::ShapedRun {
+            font_id: run.font_id,
+            glyphs: gpui::ShapedGlyphs::from_vec(glyphs),
+        })
+        .collect();
     let adjusted = Arc::new(LineLayout {
         font_size: layout.font_size,
         width: adjusted_width,
@@ -277,11 +289,12 @@ mod tests {
         let mut line = shape(text, &[run(text.len(), "Arial")], &system);
         let original = line.unwrapped_layout.clone();
         let mut runs = original.runs.clone();
-        let glyphs = &mut runs[0].glyphs;
+        let mut glyphs = runs[0].glyphs.to_vec();
         glyphs[0].index = 1;
         glyphs[1].index = 4;
         glyphs[2].index = 0;
         let last_advance = glyphs[2].position.x - glyphs[1].position.x;
+        runs[0].glyphs = gpui::ShapedGlyphs::from_vec(glyphs);
         *line = Arc::new(WrappedLineLayout {
             unwrapped_layout: Arc::new(LineLayout {
                 font_size: original.font_size,
