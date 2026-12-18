@@ -11,8 +11,10 @@ use markraft_core::kind::reading::{ReadingMatch, ShownText};
 
 use crate::word_boundary::{self, Intent};
 
-/// What the find bar looks for, and how.
+/// What the find bar looks for, and how. Build one from [`FindQuery::plain`]
+/// and the methods that set an option.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub struct FindQuery {
     /// The text, or the pattern when [`FindQuery::regex`] is set. Empty finds
     /// nothing.
@@ -34,6 +36,24 @@ impl FindQuery {
             text: text.into(),
             ..FindQuery::default()
         }
+    }
+
+    /// Match letter case exactly, or fold it.
+    pub fn case_sensitive(mut self, on: bool) -> FindQuery {
+        self.case_sensitive = on;
+        self
+    }
+
+    /// Match whole words only, or anywhere.
+    pub fn whole_word(mut self, on: bool) -> FindQuery {
+        self.whole_word = on;
+        self
+    }
+
+    /// Read the text as a regular expression, or as plain text.
+    pub fn regex(mut self, on: bool) -> FindQuery {
+        self.regex = on;
+        self
     }
 }
 

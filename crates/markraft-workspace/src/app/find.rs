@@ -41,12 +41,10 @@ pub(super) struct VimFind {
 impl WorkspaceView {
     /// The field's text with the bar's options.
     pub(super) fn find_query(&self, cx: &App) -> FindQuery {
-        FindQuery {
-            text: self.find_editor.read(cx).text().to_owned(),
-            case_sensitive: self.find_options.case_sensitive,
-            whole_word: self.find_options.whole_word,
-            regex: self.find_options.regex,
-        }
+        FindQuery::plain(self.find_editor.read(cx).text())
+            .case_sensitive(self.find_options.case_sensitive)
+            .whole_word(self.find_options.whole_word)
+            .regex(self.find_options.regex)
     }
 
     /// Turn one match option on or off, and find again with it.
