@@ -349,3 +349,74 @@ fn vim_find_composition_keeps_return_and_escape_in_the_input(cx: &mut TestAppCon
     h.keys("x");
     assert_eq!(h.markdown(), "ne 你好 one");
 }
+
+// ⌥⌘F, a query, Tab, a replacement, and Return: the current hit takes the
+// replacement, keeps the emphasis it had, and the next hit is selected.
+#[gpui::test]
+fn replace_takes_the_current_hit_and_moves_on(cx: &mut TestAppContext) {
+    let mut h = open_with(cx, &[("n.md", "alpha **bold** and bold\n")], |_| {});
+    h.keys("alt-cmd-f");
+    h.type_text("bold");
+    h.keys("tab");
+    h.type_text("big");
+    h.keys("enter");
+    assert_eq!(h.markdown(), "alpha **big** and bold");
+    let editor = h.app.update(h.cx, |app, _| app.test_editor());
+    let status = editor.update(h.cx, |editor, _| editor.find_status());
+    assert_eq!(status.total, 1);
+    assert_eq!(status.current, Some(0));
+    assert_eq!(selected_source(&mut h), "bold");
+    h.keys("enter");
+    assert_eq!(h.markdown(), "alpha **big** and big");
+    let status = editor.update(h.cx, |editor, _| editor.find_status());
+    assert_eq!(status.total, 0);
+}
+
+// Replace All is one edit: one undo puts every hit back.
+#[gpui::test]
+fn replace_all_is_undone_in_one_step(cx: &mut TestAppContext) {
+    let mut h = open_with(cx, &[("n.md", "a cat, a cat\n\nthe cat\n")], |_| {});
+    h.keys("alt-cmd-f");
+    h.type_text("cat");
+    h.keys("tab");
+    h.type_text("dog");
+    h.app
+        .update_in(h.cx, |app, window, cx| app.replace_all(window, cx));
+    h.cx.run_until_parked();
+    assert_eq!(h.markdown(), "a dog, a dog\n\nthe dog");
+    h.focus_note();
+    h.keys("cmd-z");
+    assert_eq!(h.markdown(), "a cat, a cat\n\nthe cat");
+}
+
+// The options narrow the query, and a pattern's groups fill the replacement.
+#[gpui::test]
+fn regular_expressions_replace_with_their_groups(cx: &mut TestAppContext) {
+    let mut h = open_with(cx, &[("n.md", "2026-12 and 2027-01\n")], |_| {});
+    h.app
+        .update(h.cx, |app, _| app.test_find_options().regex = true);
+    h.keys("alt-cmd-f");
+    h.type_text(r"(\d+)-(\d+)");
+    h.keys("tab");
+    h.type_text("$2/$1");
+    h.app
+        .update_in(h.cx, |app, window, cx| app.replace_all(window, cx));
+    h.cx.run_until_parked();
+    assert_eq!(h.markdown(), "12/2026 and 01/2027");
+}
+
+// A pattern that does not compile finds nothing and replaces nothing.
+#[gpui::test]
+fn an_invalid_pattern_replaces_nothing(cx: &mut TestAppContext) {
+    let mut h = open_with(cx, &[("n.md", "(text)\n")], |_| {});
+    h.app
+        .update(h.cx, |app, _| app.test_find_options().regex = true);
+    h.keys("alt-cmd-f");
+    h.type_text("(");
+    let editor = h.app.update(h.cx, |app, _| app.test_editor());
+    assert!(editor.update(h.cx, |editor, _| editor.find_query_invalid()));
+    h.keys("tab");
+    h.type_text("x");
+    h.keys("enter");
+    assert_eq!(h.markdown(), "(text)");
+}

@@ -37,5 +37,9 @@
   "surfaces.vim.announced": "Vim: %{mode}",
   "surfaces.table.add-row-below": "아래에 행 추가 · ⌘↩",
   "surfaces.find.no-previous-search": "이전 검색이 없습니다.",
-  "surfaces.find.no-results": "결과 없음"
+  "surfaces.find.no-results": "결과 없음",
+  "surfaces.find.replaced": "%{count}개를 대치했습니다.",
+  "surfaces.find.replaced-skipping": "%{count}개를 대치했습니다. %{skipped}개는 대치할 수 없습니다.",
+  "surfaces.find.not-replaced": "이 항목은 대치할 수 없습니다.",
+  "surfaces.find.invalid-pattern": "올바른 정규 표현식이 아닙니다."
 }

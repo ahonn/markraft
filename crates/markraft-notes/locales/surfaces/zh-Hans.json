@@ -37,5 +37,9 @@
   "surfaces.vim.announced": "Vim：%{mode}",
   "surfaces.table.add-row-below": "在下方插入行 · ⌘↩",
   "surfaces.find.no-previous-search": "没有上一次搜索。",
-  "surfaces.find.no-results": "没有结果"
+  "surfaces.find.no-results": "没有结果",
+  "surfaces.find.replaced": "已替换 %{count} 处。",
+  "surfaces.find.replaced-skipping": "已替换 %{count} 处，%{skipped} 处无法替换。",
+  "surfaces.find.not-replaced": "这一处无法替换。",
+  "surfaces.find.invalid-pattern": "这不是有效的正则表达式。"
 }

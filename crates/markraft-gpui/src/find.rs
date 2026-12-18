@@ -22,6 +22,7 @@ use markraft_core::{
     StateField, StateFieldConfig, Transaction,
 };
 
+use crate::search::{self, FindQuery};
 use crate::shown::ShownText;
 
 /// The attribute a find decoration carries. The view paints one and ignores
@@ -34,17 +35,17 @@ static COMMAND: LazyLock<StateEffectType<Command>> = LazyLock::new(StateEffectTy
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Command {
     /// Replace the query and select the first hit at or after the caret.
-    Query(String),
+    Query(FindQuery),
     /// The next hit, wrapping.
     Next,
     /// The previous hit, wrapping.
     Previous,
     BeginPreview,
-    Preview(String),
+    Preview(FindQuery),
     AcceptPreview,
     CancelPreview,
     FromCursor {
-        query: String,
+        query: FindQuery,
         forward: bool,
     },
 }
@@ -52,7 +53,9 @@ pub(crate) enum Command {
 /// The query and the hits it has in the current document.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Find {
-    query: String,
+    query: FindQuery,
+    /// The query is a pattern that does not compile, so it has no hits.
+    invalid: bool,
     hits: Vec<Range<usize>>,
     /// Index into [`Find::hits`].
     current: Option<usize>,
@@ -65,14 +68,18 @@ pub(crate) struct Find {
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Preview {
     selection: Selection,
-    query: String,
+    query: FindQuery,
     current: Option<Range<usize>>,
     cursor_mode: bool,
 }
 
 impl Find {
-    pub(crate) fn query(&self) -> &str {
+    pub(crate) fn query(&self) -> &FindQuery {
         &self.query
+    }
+
+    pub(crate) fn invalid(&self) -> bool {
+        self.invalid
     }
 
     pub(crate) fn current(&self) -> Option<usize> {
@@ -87,7 +94,7 @@ impl Find {
         self.preview.is_some()
     }
 
-    fn current_range(&self) -> Option<Range<usize>> {
+    pub(crate) fn current_range(&self) -> Option<Range<usize>> {
         self.current.and_then(|index| self.hits.get(index).cloned())
     }
 }
@@ -99,6 +106,16 @@ pub struct FindStatus {
     /// The current hit, counting from zero. `None` when nothing matches.
     pub current: Option<usize>,
     pub total: usize,
+}
+
+/// What Replace All did.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ReplaceOutcome {
+    /// Hits replaced.
+    pub replaced: usize,
+    /// Hits left as they were: each starts or ends inside a substitution that
+    /// cannot be edited character by character, such as part of an emoji.
+    pub skipped: usize,
 }
 
 pub(crate) fn effect(command: Command) -> StateEffect {
@@ -130,10 +147,11 @@ pub(crate) fn apply(
     match command {
         Command::Query(query) => {
             let query = query.clone();
-            let hits = hits_of(state, types, &query);
+            let (hits, invalid) = hits_of(state, types, &query);
             let current = place(&hits, caret_of(state));
             Find {
                 query,
+                invalid,
                 hits,
                 current,
                 ..Find::default()
@@ -155,10 +173,11 @@ pub(crate) fn apply(
             let Some(preview) = &previous.preview else {
                 return previous.clone();
             };
-            let hits = hits_of(state, types, query);
+            let (hits, invalid) = hits_of(state, types, query);
             let current = from_cursor(&hits, preview.selection.head(state.doc()), true);
             Find {
                 query: query.clone(),
+                invalid,
                 hits,
                 current,
                 cursor_mode: true,
@@ -173,7 +192,7 @@ pub(crate) fn apply(
             let Some(preview) = &previous.preview else {
                 return previous.clone();
             };
-            let hits = hits_of(state, types, &preview.query);
+            let (hits, invalid) = hits_of(state, types, &preview.query);
             let current = preview.current.as_ref().and_then(|range| {
                 hits.iter()
                     .position(|hit| hit == range)
@@ -181,6 +200,7 @@ pub(crate) fn apply(
             });
             Find {
                 query: preview.query.clone(),
+                invalid,
                 hits,
                 current,
                 cursor_mode: preview.cursor_mode,
@@ -188,12 +208,13 @@ pub(crate) fn apply(
             }
         }
         Command::FromCursor { query, forward } => {
-            let hits = hits_of(state, types, query);
+            let (hits, invalid) = hits_of(state, types, query);
             // Ordinary find leaves a selected range behind when its bar closes.
             // Treat that range's start as the hit's caret in either direction.
             let current = from_cursor(&hits, state.selection().from(state.doc()), *forward);
             Find {
                 query: query.clone(),
+                invalid,
                 hits,
                 current,
                 cursor_mode: true,
@@ -207,7 +228,7 @@ pub(crate) fn apply(
 /// restores non-text selections instead of reducing them to a character range.
 pub(crate) fn selection_for(previous: &Find, next: &Find, command: &Command) -> Option<Selection> {
     match command {
-        Command::Query(query) if query.is_empty() => None,
+        Command::Query(query) if query.text.is_empty() => None,
         Command::BeginPreview | Command::AcceptPreview => None,
         Command::CancelPreview => previous.preview.as_ref().map(|p| p.selection.clone()),
         Command::Preview(_) if previous.preview.is_none() => None,
@@ -230,7 +251,7 @@ fn update(previous: &Find, transaction: &Transaction, types: &DocTypes) -> Find 
     {
         return apply(previous, transaction.start_state(), types, command);
     }
-    if transaction.doc_changed() && (!previous.query.is_empty() || previous.has_preview()) {
+    if transaction.doc_changed() && (!previous.query.text.is_empty() || previous.has_preview()) {
         return follow(previous, transaction, types);
     }
     previous.clone()
@@ -247,7 +268,7 @@ fn follow(previous: &Find, transaction: &Transaction, types: &DocTypes) -> Find 
     // The new state is the one this update is building, so the hits are read
     // from the document the transaction already produced.
     let doc = transaction.new_doc();
-    let hits = hits_in(
+    let (hits, invalid) = hits_in(
         doc,
         transaction.start_state().schema(),
         types,
@@ -264,6 +285,7 @@ fn follow(previous: &Find, transaction: &Transaction, types: &DocTypes) -> Find 
         .or_else(|| place(&hits, caret));
     Find {
         query: previous.query.clone(),
+        invalid,
         hits,
         current,
         cursor_mode: previous.cursor_mode,
@@ -293,20 +315,45 @@ fn step(previous: &Find, delta: isize) -> Find {
     }
 }
 
-fn hits_of(state: &EditorState, types: &DocTypes, query: &str) -> Vec<Range<usize>> {
-    if query.is_empty() {
-        return Vec::new();
+/// The hits of `query`, and whether it failed to compile.
+fn hits_of(state: &EditorState, types: &DocTypes, query: &FindQuery) -> (Vec<Range<usize>>, bool) {
+    if query.text.is_empty() {
+        return (Vec::new(), false);
     }
     let projection = projection_of(state);
-    ShownText::build(&projection, types, &Reveal::nothing()).matches(query)
+    ranges(
+        &ShownText::build(&projection, types, &Reveal::nothing()),
+        query,
+    )
 }
 
-fn hits_in(doc: &Node, schema: &Schema, types: &DocTypes, query: &str) -> Vec<Range<usize>> {
-    if query.is_empty() {
-        return Vec::new();
+fn hits_in(
+    doc: &Node,
+    schema: &Schema,
+    types: &DocTypes,
+    query: &FindQuery,
+) -> (Vec<Range<usize>>, bool) {
+    if query.text.is_empty() {
+        return (Vec::new(), false);
     }
     let projection = Projection::of(doc, schema);
-    ShownText::build(&projection, types, &Reveal::nothing()).matches(query)
+    ranges(
+        &ShownText::build(&projection, types, &Reveal::nothing()),
+        query,
+    )
+}
+
+fn ranges(shown: &ShownText, query: &FindQuery) -> (Vec<Range<usize>>, bool) {
+    match search::search(shown, query) {
+        Ok(found) => (
+            found
+                .into_iter()
+                .map(|found| found.hit.document.0)
+                .collect(),
+            false,
+        ),
+        Err(search::Invalid) => (Vec::new(), true),
+    }
 }
 
 fn caret_of(state: &EditorState) -> usize {
@@ -425,9 +472,9 @@ mod tests {
     fn an_empty_query_clears_the_hits() {
         let (state, field, _) = open("bold");
         let state = run(&state, &field, Command::Query("bold".into()));
-        let state = run(&state, &field, Command::Query(String::new()));
+        let state = run(&state, &field, Command::Query(FindQuery::default()));
         let find = state.field(&field).unwrap();
-        assert!(find.query().is_empty());
+        assert!(find.query().text.is_empty());
         assert_eq!(find.total(), 0);
         assert!(collect_decorations(&state).is_empty());
     }
@@ -445,10 +492,10 @@ mod tests {
             .state()
             .clone();
         let find = state.field(&field).unwrap();
-        assert_eq!(find.query(), "bold");
+        assert_eq!(find.query().text, "bold");
         let after = find.current_range().unwrap();
         assert!(after.start > before.start);
-        let fresh = hits_of(&state, &types, "bold");
+        let fresh = hits_of(&state, &types, &FindQuery::plain("bold")).0;
         assert_eq!(fresh, find.hits);
     }
 
@@ -471,7 +518,7 @@ mod tests {
     #[test]
     fn cursor_search_uses_the_live_caret_and_wraps_in_both_directions() {
         let (state, field, types) = open("你好 one 你好 one 你好");
-        let hits = hits_of(&state, &types, "你好");
+        let hits = hits_of(&state, &types, &FindQuery::plain("你好")).0;
         let search = |state: &EditorState, forward| {
             run_selected(
                 state,
@@ -503,11 +550,11 @@ mod tests {
     #[test]
     fn cursor_search_steps_past_the_range_left_by_ordinary_find() {
         let (state, field, types) = open("needle one needle two needle");
-        let hits = hits_of(&state, &types, "needle");
+        let hits = hits_of(&state, &types, &FindQuery::plain("needle")).0;
         let run = |state: &EditorState, command| run_selected(state, &field, &types, command);
         let state = run(&state, Command::Query("needle".into()));
         let state = run(&state, Command::Next);
-        let state = run(&state, Command::Query(String::new()));
+        let state = run(&state, Command::Query(FindQuery::default()));
         assert_eq!(
             state.selection(),
             &Selection::text(hits[1].start, hits[1].end)
@@ -530,7 +577,7 @@ mod tests {
     #[test]
     fn preview_uses_a_fixed_origin_and_accept_does_not_advance() {
         let (state, field, types) = open("😀 alpha alpha");
-        let hits = hits_of(&state, &types, "alpha");
+        let hits = hits_of(&state, &types, &FindQuery::plain("alpha")).0;
         let origin = state.selection().clone();
         let run = |state: &EditorState, command| run_selected(state, &field, &types, command);
         let state = run(&state, Command::BeginPreview);
@@ -541,13 +588,13 @@ mod tests {
         assert_eq!(state.selection(), &origin);
         assert_eq!(state.field(&field).unwrap().total(), 0);
         let state = run(&state, Command::Preview("alpha".into()));
-        let state = run(&state, Command::Preview(String::new()));
+        let state = run(&state, Command::Preview(FindQuery::default()));
         assert_eq!(state.selection(), &origin);
         let state = run(&state, Command::Preview("alpha".into()));
         let state = run(&state, Command::AcceptPreview);
         assert_eq!(state.selection(), &Selection::cursor(hits[0].start));
         assert!(!state.field(&field).unwrap().has_preview());
-        assert_eq!(state.field(&field).unwrap().query(), "alpha");
+        assert_eq!(state.field(&field).unwrap().query().text, "alpha");
         assert_eq!(collect_decorations(&state).all().len(), hits.len());
         assert_eq!(markraft_core::history::undo_depth(&state), 0);
     }
@@ -591,7 +638,7 @@ mod tests {
         let state = run(&state, Command::Next);
         let original_selection = state.selection().clone();
         let state = run(&state, Command::BeginPreview);
-        let state = run(&state, Command::Preview(String::new()));
+        let state = run(&state, Command::Preview(FindQuery::default()));
         let state = move_to(&state, 1);
         let insert: EditCommand = markraft_core::commands::insert_text("😀 ");
         let transaction = state.update([insert(&state).unwrap()]).unwrap();
@@ -606,9 +653,12 @@ mod tests {
         let state = run(&state, Command::CancelPreview);
         assert_eq!(state.selection(), &mapped);
         let find = state.field(&field).unwrap();
-        assert_eq!(find.query(), "old");
+        assert_eq!(find.query().text, "old");
         assert_eq!(find.current(), Some(1));
-        assert_eq!(find.hits, hits_of(&state, &types, "old"));
+        assert_eq!(
+            find.hits,
+            hits_of(&state, &types, &FindQuery::plain("old")).0
+        );
         assert!(!find.has_preview());
     }
 

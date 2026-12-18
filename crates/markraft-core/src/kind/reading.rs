@@ -170,17 +170,63 @@ impl ShownText {
             let start = folded.origin[char_index(&folded.text, start_byte)];
             // Convert the exclusive UTF-8 boundary before stepping back a character.
             let end = folded.origin[char_index(&folded.text, end_byte) - 1] + 1;
-            let range = self.spans[start].start..self.spans[end - 1].end;
-            if range.start < range.end {
-                hits.push(ReadingMatch {
-                    document: DocRange(range),
-                    shown: ShownRange(start..end),
-                    mapping: self.mapping_for(start..end),
-                });
-            }
+            hits.extend(self.reading_match(start..end));
             from = end_byte;
         }
         hits
+    }
+
+    /// The match for the characters `range` of [`Self::text`], found by a
+    /// search of the caller's own. `None` when the range is empty, out of
+    /// bounds, or stands for no document content.
+    pub fn reading_match(&self, range: Range<usize>) -> Option<ReadingMatch> {
+        if range.start >= range.end || range.end > self.spans.len() {
+            return None;
+        }
+        let document = self.spans[range.start].start..self.spans[range.end - 1].end;
+        (document.start < document.end).then(|| ReadingMatch {
+            document: DocRange(document),
+            mapping: self.mapping_for(range.clone()),
+            shown: ShownRange(range),
+        })
+    }
+
+    /// Whether the characters `range` of [`Self::text`] reach from one
+    /// textblock into another.
+    pub fn crosses_block(&self, range: Range<usize>) -> bool {
+        self.mappings.get(range).is_some_and(|mappings| {
+            mappings
+                .iter()
+                .any(|m| matches!(m, CharacterMapping::Boundary))
+        })
+    }
+
+    /// The characters of [`Self::text`] each textblock reads as, in order,
+    /// without the line endings that stand between two textblocks.
+    pub fn blocks(&self) -> Vec<Range<usize>> {
+        let mut blocks = Vec::new();
+        let mut start = 0;
+        for (index, mapping) in self.mappings.iter().enumerate() {
+            if matches!(mapping, CharacterMapping::Boundary) {
+                blocks.push(start..index);
+                start = index + 1;
+            }
+        }
+        blocks.push(start..self.mappings.len());
+        blocks
+    }
+
+    /// For character `index` of [`Self::text`], when it is part of a stretch
+    /// shown in place of its source — an entity's character, an atom's label —
+    /// the whole stretch's characters and the document range it stands for.
+    pub fn substitution_at(&self, index: usize) -> Option<(ShownRange, DocRange)> {
+        match self.mappings.get(index)? {
+            CharacterMapping::Whole(shown) => Some((
+                ShownRange(shown.clone()),
+                DocRange(self.spans[index].clone()),
+            )),
+            CharacterMapping::Exact | CharacterMapping::Boundary => None,
+        }
     }
 
     fn mapping_for(&self, range: Range<usize>) -> MatchMapping {
@@ -367,6 +413,21 @@ pub fn file_name(src: &str) -> Option<&str> {
         .trim_end_matches('/');
     let name = path.rsplit(['/', '\\']).next()?;
     (!name.is_empty()).then_some(name)
+}
+
+/// The attribute that holds the label an atom shows, where that label is the
+/// author's own text: a wiki link's or an embed's alias, an image's alt
+/// text. Setting it changes what the atom reads as and nothing it points at.
+/// `None` for an atom whose reading text is its source or a glyph.
+pub fn atom_label_attr(types: &DocTypes, node: &Node) -> Option<&'static str> {
+    let ty = node.type_id();
+    if Some(ty) == types.image {
+        Some("alt")
+    } else if Some(ty) == types.wiki_link {
+        Some("alias")
+    } else {
+        None
+    }
 }
 
 /// The text an atom shows, without the shape the row uses to draw it.

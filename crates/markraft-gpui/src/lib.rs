@@ -30,7 +30,9 @@ mod math_edit;
 mod math_spans;
 mod maths;
 mod messages;
+mod replace;
 mod scrollbar;
+mod search;
 mod shaping;
 mod shown;
 mod single_line;
@@ -52,12 +54,13 @@ pub use extension::{
     ActionHandler, CaretShape, EXTENSION_ORIGIN_PREFIX, EditorCx, Extension, ExtensionHandle,
     ExtensionPayload, InputPolicy, Overlay, Update,
 };
-pub use find::FindStatus;
+pub use find::{FindStatus, ReplaceOutcome};
 pub use markraft_core::commands::ColumnAlignment;
 pub use markraft_core::kind::{CalloutAttrs, DocTypes, DocumentKind, Formatting, PlainKind};
 use markraft_core::kind::{chains, conceal};
 pub use messages::{EditorMessage, EditorMessages};
 pub use scrollbar::Scrollbar;
+pub use search::FindQuery;
 pub use style::EditorStyle;
 pub use syntax::{canonical_language, code_languages};
 pub use typeahead::{Typeahead, TypeaheadItem, TypeaheadProvider};
@@ -1171,7 +1174,7 @@ impl EditorView {
     pub fn find_status(&self) -> FindStatus {
         match self.state.field(&self.find) {
             Some(found) => FindStatus {
-                query: found.query().to_owned(),
+                query: found.query().text.clone(),
                 current: found.current(),
                 total: found.total(),
             },
@@ -1196,10 +1199,107 @@ impl EditorView {
         .text_inside(selection.from(doc)..selection.to(doc))
     }
 
+    /// The query the hits were found for, with its options.
+    pub fn find_query(&self) -> FindQuery {
+        self.state
+            .field(&self.find)
+            .map(|found| found.query().clone())
+            .unwrap_or_default()
+    }
+
+    /// Whether the query is a regular expression that does not compile, which
+    /// finds nothing.
+    pub fn find_query_invalid(&self) -> bool {
+        self.state
+            .field(&self.find)
+            .is_some_and(|found| found.invalid())
+    }
+
     /// Find `query` and select the first hit at or after the caret. An empty
     /// query clears the hits and leaves the caret where it is.
-    pub fn set_find_query(&mut self, query: String, cx: &mut Context<Self>) {
-        self.run_find(find::Command::Query(query), cx);
+    pub fn set_find_query(&mut self, query: impl Into<FindQuery>, cx: &mut Context<Self>) {
+        self.run_find(find::Command::Query(query.into()), cx);
+    }
+
+    /// Replace the current hit with `replacement`, typed as if over it, then
+    /// select the next hit. A regular expression's `$1` and `${name}` take what
+    /// its groups matched. `false` when there is no current hit or it cannot
+    /// be replaced.
+    pub fn replace_current_find(&mut self, replacement: &str, cx: &mut Context<Self>) -> bool {
+        let Some(found) = self.state.field(&self.find).cloned() else {
+            return false;
+        };
+        let Some(current) = found.current_range() else {
+            return false;
+        };
+        let outcome = self.replace_hits(
+            found.query(),
+            replacement,
+            |hit| hit.document.0 == current,
+            cx,
+        );
+        if outcome.replaced == 0 {
+            return false;
+        }
+        self.run_find(find::Command::Query(found.query().clone()), cx);
+        true
+    }
+
+    /// Replace every hit with `replacement` as one undoable edit.
+    pub fn replace_all_find(
+        &mut self,
+        replacement: &str,
+        cx: &mut Context<Self>,
+    ) -> ReplaceOutcome {
+        let Some(found) = self.state.field(&self.find).cloned() else {
+            return ReplaceOutcome::default();
+        };
+        let outcome = self.replace_hits(found.query(), replacement, |_| true, cx);
+        if outcome.replaced > 0 {
+            self.run_find(find::Command::Query(found.query().clone()), cx);
+        }
+        outcome
+    }
+
+    /// Replace the hits of `query` that `keep` accepts, found afresh in the
+    /// reading text the replacement is planned against.
+    fn replace_hits(
+        &mut self,
+        query: &FindQuery,
+        replacement: &str,
+        keep: impl Fn(&markraft_core::kind::reading::ReadingMatch) -> bool,
+        cx: &mut Context<Self>,
+    ) -> ReplaceOutcome {
+        let shown = shown::ShownText::build(
+            self.analysis.projection(),
+            &self.types,
+            &conceal::Reveal::nothing(),
+        );
+        let Ok(found) = search::search(&shown, query) else {
+            return ReplaceOutcome::default();
+        };
+        let hits: Vec<_> = found
+            .into_iter()
+            .filter(|found| keep(&found.hit))
+            .map(|found| {
+                let text = found.expand(replacement, query.regex);
+                (found.hit, text)
+            })
+            .collect();
+        let skipped_all = ReplaceOutcome {
+            replaced: 0,
+            skipped: hits.len(),
+        };
+        let Some(replacement) = replace::replace(&self.state, &self.types, &shown, &hits) else {
+            return skipped_all;
+        };
+        if !self.dispatch_isolated([replacement.spec], cx) {
+            return skipped_all;
+        }
+        ReplaceOutcome {
+            replaced: replacement.replaced,
+            skipped: replacement.skipped,
+        }
     }
 
     /// Select the next hit, wrapping to the first.
@@ -1220,8 +1320,8 @@ impl EditorView {
 
     /// Preview the first hit strictly after the saved caret, wrapping. An empty
     /// query or no matches restores the saved selection. Requires an open preview.
-    pub fn preview_find_query(&mut self, query: String, cx: &mut Context<Self>) {
-        self.run_find(find::Command::Preview(query), cx);
+    pub fn preview_find_query(&mut self, query: impl Into<FindQuery>, cx: &mut Context<Self>) {
+        self.run_find(find::Command::Preview(query.into()), cx);
     }
 
     /// Keep the preview's query and caret without taking another search step.
@@ -1245,7 +1345,13 @@ impl EditorView {
     /// current caret, wrapping. A selected range uses its start as the origin,
     /// including a hit left selected by ordinary find. No matches leave the
     /// selection unchanged.
-    pub fn find_from_cursor(&mut self, query: String, forward: bool, cx: &mut Context<Self>) {
+    pub fn find_from_cursor(
+        &mut self,
+        query: impl Into<FindQuery>,
+        forward: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let query = query.into();
         self.run_find(find::Command::FromCursor { query, forward }, cx);
     }
 

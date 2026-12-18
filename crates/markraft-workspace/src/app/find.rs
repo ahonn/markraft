@@ -6,10 +6,32 @@
 //! module owns the input, its saved query, and which note the preview belongs to.
 
 use super::*;
+use markraft_gpui::FindQuery;
 
 /// How far the first line moves down while the bar is open: the bar's own
 /// height, and a gap under it.
 pub(super) const CLEARANCE: Pixels = px(44.);
+/// One row of the bar.
+pub(super) const ROW_HEIGHT: Pixels = px(32.);
+/// The height the replacement row adds to the bar: the row and the hairline
+/// above it.
+pub(super) const REPLACE_ROW: Pixels = px(33.);
+
+/// How the bar's query matches, kept while the bar is closed.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct FindOptions {
+    pub(crate) case_sensitive: bool,
+    pub(crate) whole_word: bool,
+    pub(crate) regex: bool,
+}
+
+/// One of the bar's match options.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum FindOption {
+    Case,
+    Word,
+    Regex,
+}
 
 pub(super) struct VimFind {
     pub(super) note: String,
@@ -17,6 +39,152 @@ pub(super) struct VimFind {
 }
 
 impl WorkspaceView {
+    /// The field's text with the bar's options.
+    pub(super) fn find_query(&self, cx: &App) -> FindQuery {
+        FindQuery {
+            text: self.find_editor.read(cx).text().to_owned(),
+            case_sensitive: self.find_options.case_sensitive,
+            whole_word: self.find_options.whole_word,
+            regex: self.find_options.regex,
+        }
+    }
+
+    /// Turn one match option on or off, and find again with it.
+    pub(super) fn toggle_find_option(&mut self, option: FindOption, cx: &mut Context<Self>) {
+        let options = &mut self.find_options;
+        match option {
+            FindOption::Case => options.case_sensitive = !options.case_sensitive,
+            FindOption::Word => options.whole_word = !options.whole_word,
+            FindOption::Regex => options.regex = !options.regex,
+        }
+        self.sync_find(cx);
+        cx.notify();
+    }
+
+    /// ⌥⌘F: the bar with its replacement row. The keyboard goes to the query
+    /// while it is empty and to the replacement once there is something to
+    /// replace.
+    pub(super) fn open_replace(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.notes.persistence.is_none() {
+            return;
+        }
+        let was_open = self.find_open;
+        self.open_find(window, cx);
+        if !self.find_open {
+            return;
+        }
+        if !self.find_replace {
+            self.find_replace = true;
+            self.restyle_editors(cx);
+        }
+        if was_open || !self.find_editor.read(cx).text().is_empty() {
+            self.replace_editor
+                .update(cx, |editor, cx| editor.select_all(cx));
+            window.focus(&self.replace_editor.focus_handle(cx), cx);
+        }
+        cx.notify();
+    }
+
+    /// Replace the current hit and select the next one.
+    pub(super) fn replace_one(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.prepare_replace(window, cx) {
+            return;
+        }
+        let replacement = self.replace_editor.read(cx).text().to_owned();
+        let replaced = self.editor().update(cx, |editor, cx| {
+            editor.replace_current_find(&replacement, cx)
+        });
+        if !replaced && self.editor().read(cx).find_status().total > 0 {
+            self.inform(Message::new("surfaces.find.not-replaced"), cx);
+        }
+        cx.notify();
+    }
+
+    /// Replace every hit as one edit, and say how many.
+    pub(crate) fn replace_all(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.prepare_replace(window, cx) {
+            return;
+        }
+        let replacement = self.replace_editor.read(cx).text().to_owned();
+        let outcome = self
+            .editor()
+            .update(cx, |editor, cx| editor.replace_all_find(&replacement, cx));
+        let message = match (outcome.replaced, outcome.skipped) {
+            (0, 0) => Message::new("surfaces.find.no-results"),
+            (0, _) => Message::new("surfaces.find.not-replaced"),
+            (replaced, 0) => {
+                Message::new("surfaces.find.replaced").arg("count", replaced.to_string())
+            }
+            (replaced, skipped) => Message::new("surfaces.find.replaced-skipping")
+                .arg("count", replaced.to_string())
+                .arg("skipped", skipped.to_string()),
+        };
+        self.inform(message, cx);
+        cx.notify();
+    }
+
+    /// Give the note the bar's query before replacing, so a replacement never
+    /// acts on an older one. `false` when there is nothing to replace in.
+    fn prepare_replace(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if self.notes.persistence.is_none()
+            || self.find_editor.read(cx).is_composing()
+            || self.replace_editor.read(cx).is_composing()
+            || self.sessions.get(&self.notes.library.active_id).is_none()
+        {
+            return false;
+        }
+        // The corner already says "Read-only": its capsule lights, as it does
+        // for a keystroke the note cannot take.
+        if self.notes.library.active_note().read_only.is_some() {
+            self.feedback.flash_file_status();
+            cx.notify();
+            return false;
+        }
+        if self.find_vim.take().is_some() {
+            self.editor()
+                .update(cx, |editor, cx| editor.accept_find_preview(cx));
+        }
+        let query = self.find_query(cx);
+        if query.text.is_empty() {
+            window.focus(&self.find_editor.focus_handle(cx), cx);
+            return false;
+        }
+        if self.editor().read(cx).find_query() != query {
+            self.editor()
+                .update(cx, |editor, cx| editor.set_find_query(query, cx));
+        }
+        if self.editor().read(cx).find_query_invalid() {
+            self.inform(Message::new("surfaces.find.invalid-pattern"), cx);
+            return false;
+        }
+        true
+    }
+
+    /// Tab between the query and the replacement. `true` when the keyboard
+    /// was in the bar, which then keeps it.
+    pub(super) fn find_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if !self.find_open {
+            return false;
+        }
+        if self.find_editor.focus_handle(cx).is_focused(window) {
+            if self.find_replace {
+                window.focus(&self.replace_editor.focus_handle(cx), cx);
+            }
+            return true;
+        }
+        if self.replace_editor.focus_handle(cx).is_focused(window) {
+            window.focus(&self.find_editor.focus_handle(cx), cx);
+            return true;
+        }
+        false
+    }
+
+    pub(super) fn replace_focused(&self, window: &Window, cx: &App) -> bool {
+        self.find_open
+            && self.find_replace
+            && self.replace_editor.focus_handle(cx).is_focused(window)
+    }
+
     /// `/` borrows the ordinary input without giving it modal key bindings.
     pub(super) fn open_vim_find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.notes.persistence.is_none() || self.editor().read(cx).is_composing() {
@@ -24,6 +192,7 @@ impl WorkspaceView {
         }
         self.close_popover(cx);
         self.ring.release();
+        self.find_replace = false;
         if self.find_vim.is_none() {
             self.find_vim = Some(VimFind {
                 note: self.notes.library.active_id.clone(),
@@ -105,8 +274,8 @@ impl WorkspaceView {
 
     /// `n` and `N` use the current caret, including after an unrelated motion.
     pub(super) fn repeat_vim_find(&mut self, forward: bool, cx: &mut Context<Self>) {
-        let query = self.find_editor.read(cx).text().to_owned();
-        if query.is_empty() {
+        let query = self.find_query(cx);
+        if query.text.is_empty() {
             self.inform(Message::new("surfaces.find.no-previous-search"), cx);
             return;
         }
@@ -125,8 +294,17 @@ impl WorkspaceView {
         }
     }
 
-    /// ⌘F. A panel gives the note back first. A bar that is already open
-    /// selects its query so the next keystroke replaces it.
+    /// ⌘F: the bar without its replacement row.
+    pub(super) fn open_find_only(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.find_replace {
+            self.find_replace = false;
+            self.restyle_editors(cx);
+        }
+        self.open_find(window, cx);
+    }
+
+    /// The bar, as it was left. A panel gives the note back first. A bar that
+    /// is already open selects its query so the next keystroke replaces it.
     pub(super) fn open_find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.notes.persistence.is_none() {
             return;
@@ -177,6 +355,7 @@ impl WorkspaceView {
         if !self.find_open {
             return false;
         }
+        self.find_replace = false;
         if self.cancel_vim_find(cx) {
             if focus_note {
                 self.focus_editor(window, cx);
@@ -221,15 +400,15 @@ impl WorkspaceView {
             self.repeat_vim_find(next, cx);
             return;
         }
-        let query = self.find_editor.read(cx).text().to_owned();
-        if query.is_empty() {
+        let query = self.find_query(cx);
+        if query.text.is_empty() {
             self.open_find(window, cx);
             return;
         }
         if self.sessions.get(&self.notes.library.active_id).is_none() {
             return;
         }
-        let applied = self.editor().read(cx).find_status().query;
+        let applied = self.editor().read(cx).find_query();
         self.editor().update(cx, |note, cx| {
             if applied != query {
                 note.set_find_query(query, cx);
@@ -251,7 +430,7 @@ impl WorkspaceView {
         if self.sessions.get(&self.notes.library.active_id).is_none() {
             return;
         }
-        let query = self.find_editor.read(cx).text().to_owned();
+        let query = self.find_query(cx);
         if let Some(preview) = &self.find_vim {
             if preview.note != self.notes.library.active_id
                 || !self.editor().read(cx).has_find_preview()
@@ -269,7 +448,10 @@ impl WorkspaceView {
         cx.notify();
     }
 
+    /// Whether the keyboard is in the bar, in either of its fields.
     pub(super) fn find_focused(&self, window: &Window, cx: &App) -> bool {
-        self.find_open && self.find_editor.focus_handle(cx).is_focused(window)
+        self.find_open
+            && (self.find_editor.focus_handle(cx).is_focused(window)
+                || self.replace_focused(window, cx))
     }
 }

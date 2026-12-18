@@ -37,5 +37,9 @@
   "surfaces.vim.announced": "Vim: %{mode}",
   "surfaces.table.add-row-below": "Insertar fila debajo · ⌘↩",
   "surfaces.find.no-previous-search": "No hay búsqueda anterior.",
-  "surfaces.find.no-results": "Sin resultados"
+  "surfaces.find.no-results": "Sin resultados",
+  "surfaces.find.replaced": "%{count} reemplazados.",
+  "surfaces.find.replaced-skipping": "%{count} reemplazados. %{skipped} no se pudieron reemplazar.",
+  "surfaces.find.not-replaced": "Esta coincidencia no se puede reemplazar.",
+  "surfaces.find.invalid-pattern": "El patrón no es una expresión regular válida."
 }

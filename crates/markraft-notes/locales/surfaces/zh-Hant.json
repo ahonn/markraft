@@ -37,5 +37,9 @@
   "surfaces.vim.announced": "Vim：%{mode}",
   "surfaces.table.add-row-below": "在下方加入列 · ⌘↩",
   "surfaces.find.no-previous-search": "沒有先前的搜尋。",
-  "surfaces.find.no-results": "沒有結果"
+  "surfaces.find.no-results": "沒有結果",
+  "surfaces.find.replaced": "已取代 %{count} 處。",
+  "surfaces.find.replaced-skipping": "已取代 %{count} 處，%{skipped} 處無法取代。",
+  "surfaces.find.not-replaced": "這一處無法取代。",
+  "surfaces.find.invalid-pattern": "這不是有效的正規表示式。"
 }

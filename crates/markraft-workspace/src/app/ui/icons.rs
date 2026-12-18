@@ -42,7 +42,12 @@ define_icons! {
     // Format toolbar: brush when closed; circled x when open (no paintbrush.circle in SF Symbols).
     Text => "paintbrush",
     Close => "xmark.circle",
+    ChevronUp => "chevron.up",
     ChevronDown => "chevron.down",
+    // The find bar's options: letter case, whole words, and a pattern.
+    MatchCase => "textformat",
+    WholeWord => "textformat.abc.dottedunderline",
+    Pattern => "asterisk",
     // Clearing a field: the shortcut recorder's chord.
     #[cfg(feature = "unstable-standalone")]
     ClearField => "xmark.circle.fill",

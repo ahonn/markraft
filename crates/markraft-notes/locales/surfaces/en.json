@@ -37,5 +37,9 @@
   "surfaces.vim.announced": "Vim: %{mode}",
   "surfaces.table.add-row-below": "Add Row Below · ⌘↩",
   "surfaces.find.no-previous-search": "No previous search.",
-  "surfaces.find.no-results": "No results"
+  "surfaces.find.no-results": "No results",
+  "surfaces.find.replaced": "Replaced %{count}.",
+  "surfaces.find.replaced-skipping": "Replaced %{count}. %{skipped} could not be replaced.",
+  "surfaces.find.not-replaced": "This match cannot be replaced.",
+  "surfaces.find.invalid-pattern": "The pattern is not a valid regular expression."
 }

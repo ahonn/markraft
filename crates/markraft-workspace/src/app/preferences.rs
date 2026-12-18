@@ -174,6 +174,11 @@ impl WorkspaceView {
             editor.set_placeholder(self.i18n.text("input.find"), cx);
             editor.set_aria_label(self.i18n.text("input.find-in-note"), cx);
         });
+        self.replace_editor.update(cx, |editor, cx| {
+            editor.set_messages(self.i18n.editor_messages(), cx);
+            editor.set_placeholder(self.i18n.text("input.replace-with"), cx);
+            editor.set_aria_label(self.i18n.text("input.replace-with"), cx);
+        });
         self.refresh_input_language(cx);
     }
 

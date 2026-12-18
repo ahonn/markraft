@@ -15,8 +15,8 @@ use updater::Updater;
 /// The actions that the application's menus and shortcuts dispatch to the view.
 pub mod app {
     pub use crate::app::{
-        Browse, CheckForUpdates, Export, ExportHtml, ExportPdf, Find, FindNext, FindPrevious,
-        NewNote, OpenMarkdown, Print, Quit, Save, Settings, Show,
+        Browse, CheckForUpdates, Export, ExportHtml, ExportPdf, Find, FindAndReplace, FindNext,
+        FindPrevious, NewNote, OpenMarkdown, Print, Quit, Save, Settings, Show,
     };
 }
 /// The folder grants that a sandboxed application restores at launch.

@@ -29,6 +29,17 @@ pub(in crate::app) use text_checking::CheckTrigger;
 pub(in crate::app) use tokens::playback;
 use tokens::{POPOVER_RADIUS, ROW_HEIGHT, ROW_RADIUS, keycaps, popover_shadow, thumb_lane};
 
+/// The find bar's square buttons and its push buttons.
+const FIND_BUTTON: f32 = 22.;
+/// The bar's inner margin on either side of its rows.
+const FIND_INSET: f32 = 12.;
+/// Between the groups of a row: a field, its options, the count, the steps.
+const FIND_ROW_GAP: f32 = 6.;
+/// Between the two push buttons.
+const FIND_GAP: f32 = 6.;
+/// Between buttons of one group.
+const FIND_TIGHT_GAP: f32 = 2.;
+
 #[derive(Clone)]
 enum Intent {
     New,
@@ -926,13 +937,20 @@ impl WorkspaceView {
             .child(self.query().clone())
     }
     /// The bar under the title. Return steps forward and Shift-Return back,
-    /// the same keys the field would otherwise hand to the note.
-    fn find_bar(&self, cx: &mut Context<Self>) -> Stateful<Div> {
+    /// the same keys the field would otherwise hand to the note. With its
+    /// replacement row, Return in the replacement replaces the current hit.
+    ///
+    /// Both rows end in a column of one width, so the two fields are the same
+    /// width and their edges line up.
+    fn find_bar(&self, cx: &mut Context<Self>) -> Div {
         let status = self.editor().read(cx).find_status();
+        let invalid = self.editor().read(cx).find_query_invalid();
         let query_style = self.find_editor.read(cx).style();
         let query_height = query_style.body_size * query_style.line_height_ratio;
         let label = if status.query.is_empty() {
             String::new()
+        } else if invalid {
+            self.i18n.text("chrome.find-invalid").to_owned()
         } else if status.total == 0 {
             self.i18n.text("chrome.find-none").to_owned()
         } else {
@@ -945,17 +963,104 @@ impl WorkspaceView {
                 ],
             )
         };
-        div()
+        let replaceable = !invalid && status.total > 0;
+        let (column, gutter) = {
+            let style = self.editor().read(cx).style();
+            (
+                style.max_line_width,
+                (style.padding - px(FIND_INSET)).max(px(8.)),
+            )
+        };
+        let row = || {
+            div()
+                .h(find::ROW_HEIGHT)
+                .flex()
+                .items_center()
+                .gap(px(FIND_ROW_GAP))
+        };
+        let field = |editor: &Entity<EditorView>| {
+            div()
+                .flex_1()
+                .min_w_0()
+                .w_0()
+                // Center the text line, rather than a full-height editor viewport.
+                .h(query_height)
+                .child(editor.clone())
+        };
+        let group = || {
+            div()
+                .flex_shrink_0()
+                .flex()
+                .items_center()
+                .gap(px(FIND_TIGHT_GAP))
+        };
+        let options = self.find_options;
+        let find_row = row()
+            .child(field(&self.find_editor))
+            .child(
+                group()
+                    .child(self.find_option(
+                        "find-case",
+                        Icon::MatchCase,
+                        self.i18n.text("chrome.find-match-case"),
+                        find::FindOption::Case,
+                        options.case_sensitive,
+                        cx,
+                    ))
+                    .child(self.find_option(
+                        "find-word",
+                        Icon::WholeWord,
+                        self.i18n.text("chrome.find-whole-word"),
+                        find::FindOption::Word,
+                        options.whole_word,
+                        cx,
+                    ))
+                    .child(self.find_option(
+                        "find-regex",
+                        Icon::Pattern,
+                        self.i18n.text("chrome.find-regex"),
+                        find::FindOption::Regex,
+                        options.regex,
+                        cx,
+                    )),
+            )
+            .child(
+                // Wide enough for "10 of 99" in the narrowest locales, so the
+                // steps beside it hold still while the count changes.
+                div()
+                    .flex_shrink_0()
+                    .min_w(px(44.))
+                    .text_size(px(12.))
+                    .text_color(self.muted())
+                    .text_right()
+                    .child(label),
+            )
+            .child(
+                group()
+                    .child(self.find_step(
+                        "find-previous",
+                        Icon::ChevronUp,
+                        self.i18n.text("chrome.find-previous"),
+                        false,
+                        cx,
+                    ))
+                    .child(self.find_step(
+                        "find-next",
+                        Icon::ChevronDown,
+                        self.i18n.text("chrome.find-next"),
+                        true,
+                        cx,
+                    )),
+            );
+        let bar = div()
             .id("find-bar")
-            .absolute()
-            .top(TOOLBAR_HEIGHT + px(6.))
-            .left(px(16.))
-            .right(px(16.))
-            .h(px(32.))
-            .px_3()
+            .w_full()
+            .when_some(column, |bar, column| {
+                bar.max_w(column + px(2. * FIND_INSET))
+            })
+            .px(px(FIND_INSET))
             .flex()
-            .items_center()
-            .gap_2()
+            .flex_col()
             .rounded(px(10.))
             .bg(self.surface_color())
             .border_1()
@@ -966,74 +1071,197 @@ impl WorkspaceView {
                 MouseButton::Left,
                 cx.listener(|this, _, window, cx| {
                     this.ring.release();
-                    window.focus(&this.find_editor.focus_handle(cx), cx);
+                    if !this.replace_focused(window, cx) {
+                        window.focus(&this.find_editor.focus_handle(cx), cx);
+                    }
                     cx.stop_propagation();
                 }),
             )
             .on_action(cx.listener(|this, _: &markraft_gpui::Enter, window, cx| {
-                this.submit_find(window, cx);
+                if this.replace_focused(window, cx) {
+                    this.replace_one(window, cx);
+                } else {
+                    this.submit_find(window, cx);
+                }
                 cx.stop_propagation();
             }))
             .on_action(
                 cx.listener(|this, _: &markraft_gpui::LineBreak, window, cx| {
-                    this.find_previous(window, cx);
+                    if !this.replace_focused(window, cx) {
+                        this.find_previous(window, cx);
+                    }
                     cx.stop_propagation();
                 }),
             )
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .w_0()
-                    // Center the text line, rather than a full-height editor viewport.
-                    .h(query_height)
-                    .child(self.find_editor.clone()),
-            )
-            .child(
-                div()
-                    .flex_shrink_0()
-                    .min_w(px(72.))
-                    .text_size(px(12.))
-                    .text_color(self.muted())
-                    .child(label),
-            )
-            .child(self.find_step(
-                "find-previous",
-                "↑",
-                self.i18n.text("chrome.find-previous"),
-                false,
-                cx,
-            ))
-            .child(self.find_step(
-                "find-next",
-                "↓",
-                self.i18n.text("chrome.find-next"),
-                true,
-                cx,
-            ))
+            .child(find_row)
+            .when(self.find_replace, |bar| {
+                bar.child(
+                    // A hairline across the whole bar, so the two fields read
+                    // as two fields and not as two lines of one.
+                    div().h(px(1.)).mx(px(-FIND_INSET)).bg(self.border_color()),
+                )
+                .child(
+                    row().child(field(&self.replace_editor)).child(
+                        group()
+                            .gap(px(FIND_GAP))
+                            .child(self.replace_button(
+                                "replace-one",
+                                self.i18n.text("chrome.replace"),
+                                false,
+                                replaceable,
+                                cx,
+                            ))
+                            .child(self.replace_button(
+                                "replace-all",
+                                self.i18n.text("chrome.replace-all"),
+                                true,
+                                replaceable,
+                                cx,
+                            )),
+                    ),
+                )
+            });
+        // The bar stands over the text column, laid out the way the editor lays
+        // the column out: the editor's padding on either side, as wide as the
+        // column at most, and centered. Its inset reaches past the column, so
+        // the fields' text starts where the note's lines start.
+        div()
+            .absolute()
+            .top(TOOLBAR_HEIGHT + px(6.))
+            .left(gutter)
+            .right(gutter)
+            .flex()
+            .justify_center()
+            .child(bar)
+    }
+    /// A match option: on, it stands out from the bar like a pressed key.
+    fn find_option(
+        &self,
+        id: &'static str,
+        glyph: Icon,
+        aria: String,
+        option: find::FindOption,
+        on: bool,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let ink = if on {
+            self.control_text()
+        } else {
+            self.muted()
+        };
+        // A symbol fills the square across its longer side, so the three read
+        // at one weight only at different extents: the asterisk reaches its
+        // corners, and Aa and the underlined abc are two and three letters wide.
+        let extent = match glyph {
+            Icon::Pattern => 12.,
+            Icon::MatchCase => 16.,
+            Icon::WholeWord => 20.,
+            _ => 14.,
+        };
+        div()
+            .id(id)
+            .role(Role::CheckBox)
+            .aria_label(aria.clone())
+            .tooltip(self.hint(aria))
+            .aria_toggled(if on {
+                accesskit::Toggled::True
+            } else {
+                accesskit::Toggled::False
+            })
+            .flex_shrink_0()
+            .size(px(FIND_BUTTON))
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded(px(5.))
+            .cursor_pointer()
+            .when(on, |option| option.bg(self.pressed_color()))
+            .when(!on, |option| {
+                option.hover(|style| style.bg(self.hover_color()))
+            })
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .on_click(cx.listener(move |this, _, window, cx| {
+                this.toggle_find_option(option, cx);
+                if !this.replace_focused(window, cx) {
+                    window.focus(&this.find_editor.focus_handle(cx), cx);
+                }
+            }))
+            .child(sized_icon(glyph, ink, extent))
+    }
+    /// A push button of the replacement row, with the settings window's button
+    /// fill and metrics. It is dimmed and inert while there is nothing to
+    /// replace.
+    fn replace_button(
+        &self,
+        id: &'static str,
+        label: String,
+        all: bool,
+        enabled: bool,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let ink = self.control_text();
+        let fill = ink.alpha(if self.dark { 0.1 } else { 0.063 });
+        let pressed = ink.alpha(if self.dark { 0.18 } else { 0.12 });
+        let held = ink.alpha(0.18);
+        div()
+            .id(id)
+            .role(Role::Button)
+            .aria_label(label.clone())
+            .flex_shrink_0()
+            .h(px(FIND_BUTTON))
+            .min_w(px(56.))
+            .px(px(10.))
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded(px(5.))
+            .bg(fill)
+            .text_size(px(12.5))
+            .text_color(if enabled {
+                ink
+            } else {
+                self.muted().alpha(0.6)
+            })
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .when(enabled, |button| {
+                button
+                    .cursor_pointer()
+                    .hover(move |style| style.bg(pressed))
+                    .active(move |style| style.bg(held))
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        if all {
+                            this.replace_all(window, cx);
+                        } else {
+                            this.replace_one(window, cx);
+                        }
+                        window.focus(&this.replace_editor.focus_handle(cx), cx);
+                    }))
+            })
+            .child(label)
     }
     fn find_step(
         &self,
         id: &'static str,
-        label: &'static str,
+        glyph: Icon,
         aria: String,
         next: bool,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
+        let shortcut = if next { "⌘G" } else { "⇧⌘G" };
         div()
             .id(id)
             .role(Role::Button)
-            .aria_label(aria)
-            .w(px(22.))
-            .h(px(22.))
+            .aria_label(aria.clone())
+            .tooltip(self.hint(format!("{aria} · {shortcut}")))
+            .flex_shrink_0()
+            .size(px(FIND_BUTTON))
             .flex()
             .items_center()
             .justify_center()
-            .rounded(px(4.))
+            .rounded(px(5.))
             .cursor_pointer()
-            .text_size(px(12.))
-            .text_color(self.muted())
-            .hover(|style| style.bg(self.hover_color()).text_color(self.control_text()))
+            .hover(|style| style.bg(self.hover_color()))
+            .active(|style| style.bg(self.pressed_color()))
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_click(cx.listener(move |this, _, window, cx| {
                 if next {
@@ -1043,7 +1271,7 @@ impl WorkspaceView {
                 }
                 window.focus(&this.find_editor.focus_handle(cx), cx);
             }))
-            .child(label)
+            .child(sized_icon(glyph, self.muted(), 12.))
     }
     /// What stands in the document area for a file Markraft could not read.
     ///
@@ -2105,14 +2333,14 @@ impl Render for WorkspaceView {
             // Tab walks the open surface's controls. With nothing open it falls through,
             // so the note still indents.
             .capture_action(cx.listener(|this, _: &markraft_gpui::Indent, w, cx| {
-                if this.find_focused(w, cx) || this.focus_step(true, w, cx) {
+                if this.find_tab(w, cx) || this.focus_step(true, w, cx) {
                     cx.stop_propagation();
                 } else {
                     cx.propagate();
                 }
             }))
             .capture_action(cx.listener(|this, _: &markraft_gpui::Outdent, w, cx| {
-                if this.find_focused(w, cx) || this.focus_step(false, w, cx) {
+                if this.find_tab(w, cx) || this.focus_step(false, w, cx) {
                     cx.stop_propagation();
                 } else {
                     cx.propagate();
@@ -2201,7 +2429,8 @@ impl Render for WorkspaceView {
                     this.intent(Intent::OpenMarkdown, w, cx)
                 }),
             )
-            .on_action(cx.listener(|this, _: &Find, w, cx| this.open_find(w, cx)))
+            .on_action(cx.listener(|this, _: &Find, w, cx| this.open_find_only(w, cx)))
+            .on_action(cx.listener(|this, _: &FindAndReplace, w, cx| this.open_replace(w, cx)))
             .on_action(cx.listener(|this, _: &VimFind, w, cx| this.open_vim_find(w, cx)))
             .on_action(cx.listener(|this, _: &VimFindNext, _, cx| this.repeat_vim_find(true, cx)))
             .on_action(

@@ -93,6 +93,7 @@ pub fn set_app_menus(i18n: &crate::locale::I18n, cx: &gpui::App) {
             MenuItem::action(i18n.text("menu.select-all"), markraft_gpui::SelectAll),
             MenuItem::separator(),
             MenuItem::action(i18n.text("menu.find"), Find),
+            MenuItem::action(i18n.text("menu.find-and-replace"), FindAndReplace),
             MenuItem::action(i18n.text("menu.find-next"), FindNext),
             MenuItem::action(i18n.text("menu.find-previous"), FindPrevious),
         ]),

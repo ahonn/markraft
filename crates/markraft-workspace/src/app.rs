@@ -77,6 +77,7 @@ actions!(
         Print,
         OpenMarkdown,
         Find,
+        FindAndReplace,
         FindNext,
         FindPrevious,
         VimFind,
@@ -177,8 +178,12 @@ pub struct WorkspaceView {
     /// Whether the find bar is over the note. Vim can retain its highlights
     /// after confirming the query and returning focus to the note.
     find_open: bool,
+    /// The bar shows its replacement row.
+    find_replace: bool,
+    find_options: find::FindOptions,
     find_vim: Option<find::VimFind>,
     find_editor: Entity<EditorView>,
+    replace_editor: Entity<EditorView>,
     _find_watch: Subscription,
     /// What the footer counts, kept from frame to frame: every frame draws the
     /// footer, a caret blink's as much as an edit's, and an edit changes only
@@ -393,6 +398,14 @@ impl WorkspaceView {
             editor.set_aria_label(i18n.text("input.find-in-note"), cx);
             editor
         });
+        let replace_editor = cx.new(|cx| {
+            let mut editor = EditorView::single_line(cx)
+                .with_style(query_style(dark))
+                .with_messages(i18n.editor_messages());
+            editor.set_placeholder(i18n.text("input.replace-with"), cx);
+            editor.set_aria_label(i18n.text("input.replace-with"), cx);
+            editor
+        });
         // The note is told on the way through, while the bar is open. A change
         // while it is closed only waits in the field.
         let find_watch = cx.subscribe(&find_editor, |this, _editor, event: &EditorEvent, cx| {
@@ -443,8 +456,11 @@ impl WorkspaceView {
             quote_pairs,
             toolbar: Toolbar::default(),
             find_open: false,
+            find_replace: false,
+            find_options: Default::default(),
             find_vim: None,
             find_editor,
+            replace_editor,
             _find_watch: find_watch,
             counted: Default::default(),
             format: Cursor::default(),
@@ -1156,6 +1172,11 @@ impl WorkspaceView {
                 .update(cx, |editor, cx| editor.cancel_composition(cx));
             return;
         }
+        if self.find_open && self.replace_editor.read(cx).is_composing() {
+            self.replace_editor
+                .update(cx, |editor, cx| editor.cancel_composition(cx));
+            return;
+        }
         if self.input_composing(cx) {
             self.cancel_input(cx);
             return;
@@ -1665,6 +1686,11 @@ impl WorkspaceView {
     }
     #[cfg(test)]
     #[cfg_attr(coverage_nightly, coverage(off))]
+    pub(crate) fn test_find_options(&mut self) -> &mut find::FindOptions {
+        &mut self.find_options
+    }
+    #[cfg(test)]
+    #[cfg_attr(coverage_nightly, coverage(off))]
     pub(crate) fn active_path(&self) -> Option<PathBuf> {
         self.notes.library.active_note().path.clone()
     }
@@ -1696,6 +1722,9 @@ impl WorkspaceView {
             // The bar floats under the toolbar, so the first line starts clear
             // of it the way it starts clear of the toolbar.
             style.top_overlay += find::CLEARANCE;
+            if self.find_replace {
+                style.top_overlay += find::REPLACE_ROW;
+            }
         }
         style
     }
@@ -1707,6 +1736,9 @@ impl WorkspaceView {
                 .update(cx, |e, cx| e.set_style(style.clone(), cx));
         }
         self.find_editor.update(cx, |editor, cx| {
+            editor.set_style(query_style(self.dark), cx);
+        });
+        self.replace_editor.update(cx, |editor, cx| {
             editor.set_style(query_style(self.dark), cx);
         });
     }
@@ -2947,6 +2979,7 @@ pub fn bind_app_keys(cx: &mut App) {
         KeyBinding::new("cmd-shift-e", Export, Some("WorkspaceView")),
         KeyBinding::new("cmd-o", OpenMarkdown, Some("WorkspaceView")),
         KeyBinding::new("cmd-f", Find, Some("WorkspaceView")),
+        KeyBinding::new("alt-cmd-f", FindAndReplace, Some("WorkspaceView")),
         KeyBinding::new(
             "/",
             VimFind,

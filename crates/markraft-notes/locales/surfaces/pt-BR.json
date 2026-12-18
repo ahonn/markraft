@@ -37,5 +37,9 @@
   "surfaces.vim.announced": "Vim: %{mode}",
   "surfaces.table.add-row-below": "Adicionar Linha Abaixo · ⌘↩",
   "surfaces.find.no-previous-search": "Nenhuma busca anterior.",
-  "surfaces.find.no-results": "Nenhum resultado"
+  "surfaces.find.no-results": "Nenhum resultado",
+  "surfaces.find.replaced": "%{count} substituídos.",
+  "surfaces.find.replaced-skipping": "%{count} substituídos. %{skipped} não puderam ser substituídos.",
+  "surfaces.find.not-replaced": "Esta ocorrência não pode ser substituída.",
+  "surfaces.find.invalid-pattern": "O padrão não é uma expressão regular válida."
 }

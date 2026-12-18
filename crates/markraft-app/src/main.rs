@@ -337,6 +337,7 @@ fn main() {
                 forward_menu_action::<app::ExportPdf>(handle, cx);
                 forward_menu_action::<app::Print>(handle, cx);
                 forward_menu_action::<app::Find>(handle, cx);
+                forward_menu_action::<app::FindAndReplace>(handle, cx);
                 forward_menu_action::<app::FindNext>(handle, cx);
                 forward_menu_action::<app::FindPrevious>(handle, cx);
                 forward_menu_action::<markraft_gpui::Undo>(handle, cx);

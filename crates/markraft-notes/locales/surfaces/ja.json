@@ -37,5 +37,9 @@
   "surfaces.vim.announced": "Vim：%{mode}",
   "surfaces.table.add-row-below": "下に行を追加 · ⌘↩",
   "surfaces.find.no-previous-search": "前回の検索はありません。",
-  "surfaces.find.no-results": "結果なし"
+  "surfaces.find.no-results": "結果なし",
+  "surfaces.find.replaced": "%{count}件を置換しました。",
+  "surfaces.find.replaced-skipping": "%{count}件を置換しました。%{skipped}件は置換できませんでした。",
+  "surfaces.find.not-replaced": "この一致箇所は置換できません。",
+  "surfaces.find.invalid-pattern": "有効な正規表現ではありません。"
 }

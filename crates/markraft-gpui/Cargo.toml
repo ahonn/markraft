@@ -18,6 +18,7 @@ serde_json = "1"
 markraft-syntax.workspace = true
 emojis = "0.9"
 url = "2"
+regex = "1.13"
 # gpui decodes images with the same crate; these formats are the animated ones.
 image = { version = "0.25", default-features = false, features = ["gif", "webp", "png"] }
 

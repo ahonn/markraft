@@ -37,5 +37,9 @@
   "surfaces.vim.announced": "Vim: %{mode}",
   "surfaces.table.add-row-below": "Zeile unterhalb einfügen · ⌘↩",
   "surfaces.find.no-previous-search": "Keine vorherige Suche.",
-  "surfaces.find.no-results": "Keine Ergebnisse"
+  "surfaces.find.no-results": "Keine Ergebnisse",
+  "surfaces.find.replaced": "%{count} ersetzt.",
+  "surfaces.find.replaced-skipping": "%{count} ersetzt. %{skipped} konnten nicht ersetzt werden.",
+  "surfaces.find.not-replaced": "Dieser Treffer kann nicht ersetzt werden.",
+  "surfaces.find.invalid-pattern": "Das Muster ist kein gültiger regulärer Ausdruck."
 }
