@@ -368,6 +368,34 @@ impl Projection {
         }
     }
 
+    /// The lines of the top-level blocks that `range` reaches, as
+    /// [`Projection::of`] gives them, and none of the others.
+    ///
+    /// For an edit that reads the lines around one range: flattening the
+    /// whole document for it costs the length of the document each time. The
+    /// positions of the lines are document positions; their text offsets are
+    /// measured from the first line kept, so the text is not the document's.
+    pub(crate) fn around(doc: &Node, schema: &Schema, range: Range<usize>) -> Projection {
+        let mut builder = Builder::new(schema);
+        let mut pos = 0;
+        for (index, child) in doc.children().enumerate() {
+            if pos > range.end {
+                break;
+            }
+            let end = pos + child.node_size();
+            if end >= range.start {
+                builder.visit(index, child, pos, &mut Vec::new());
+            }
+            pos = end;
+        }
+        Projection {
+            lines: builder.lines,
+            text: builder.text,
+            utf16_len: builder.utf16_len,
+            doc_size: doc.content_size(),
+        }
+    }
+
     /// The projection of `new_doc`, given that `self` is the projection of
     /// `old_doc` and `new_doc` was derived from it.
     ///

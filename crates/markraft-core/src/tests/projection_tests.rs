@@ -1045,3 +1045,51 @@ fn the_projection_field_updates_to_what_a_fresh_build_gives() {
     assert!(first.lines()[0].same_body(&second.lines()[0]));
     assert!(!first.lines()[1].same_body(&second.lines()[1]));
 }
+
+#[test]
+fn the_lines_around_a_range_are_the_whole_projections_lines_there() {
+    let (schema, document) = sample();
+    let whole = Projection::of(&document, &schema);
+    // The top-level blocks, as the positions before and after each.
+    let mut blocks = Vec::new();
+    let mut pos = 0;
+    for child in document.children() {
+        blocks.push((pos, pos + child.node_size()));
+        pos += child.node_size();
+    }
+    for from in 0..=document.content_size() {
+        for to in from..=document.content_size() {
+            let around = Projection::around(&document, &schema, from..to);
+            // A line starts inside its own top-level block, or directly
+            // before it when the block is a leaf.
+            let reached = |line: &&Line| {
+                blocks.iter().any(|(before, after)| {
+                    *after >= from && *before <= to && (*before..*after).contains(&line.from())
+                })
+            };
+            let expected: Vec<&Line> = whole.lines().iter().filter(reached).collect();
+            assert_eq!(around.line_count(), expected.len(), "{from}..{to}");
+            for (line, expected) in around.lines().iter().zip(expected) {
+                assert_eq!((line.from(), line.to()), (expected.from(), expected.to()));
+                assert_eq!(line.kind(), expected.kind());
+                assert_eq!(line.ancestors(), expected.ancestors());
+                assert_eq!(line.runs(), expected.runs());
+                assert_eq!(line.rows(), expected.rows());
+            }
+            // A position in the range finds its line as it does in the whole.
+            for pos in from..=to {
+                assert_eq!(
+                    around
+                        .line_at(pos)
+                        .and_then(|index| around.line(index))
+                        .map(Line::from),
+                    whole
+                        .line_at(pos)
+                        .and_then(|index| whole.line(index))
+                        .map(Line::from),
+                    "{pos} in {from}..{to}"
+                );
+            }
+        }
+    }
+}

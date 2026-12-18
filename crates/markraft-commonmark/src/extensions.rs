@@ -757,22 +757,20 @@ fn edits_characters(cx: &CorrectionContext<'_>) -> bool {
     let start = cx.content_start;
     let end = start + cx.node.content_size();
     let text_of = |slice: &Slice| markraft_core::projection::slice_to_plain_text(schema, slice);
+    // Only the changes that reach this block: listing every change builds the
+    // content each one inserts, once per block the transaction touched.
     cx.tr
         .changes()
-        .iter_changes()
+        .changes_reaching(start, end)
         .iter()
         .any(|change| match change {
             ChangeRange::Marked { .. } => false,
             ChangeRange::Replaced {
                 from_a,
                 to_a,
-                from_b,
-                to_b,
                 inserted,
+                ..
             } => {
-                if *from_b > end || *to_b < start {
-                    return false;
-                }
                 // A command may rewrite the nodes it covers without moving a
                 // character, so a replacement alone proves nothing. Compare
                 // the text.

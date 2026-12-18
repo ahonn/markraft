@@ -389,6 +389,38 @@ fn replace_all_is_undone_in_one_step(cx: &mut TestAppContext) {
     assert_eq!(h.markdown(), "a cat, a cat\n\nthe cat");
 }
 
+// A note that cannot be edited keeps every hit, and the bar adds no sentence
+// to what the file status already says.
+#[gpui::test]
+fn replacing_in_a_read_only_note_changes_nothing(cx: &mut TestAppContext) {
+    use crate::vault::External;
+    let mut h = open_with(cx, &[("n.md", "a cat, a cat\n")], |_| {});
+    let before = h.active_note();
+    let locked = crate::storage::Note {
+        read_only: Some("locked".into()),
+        ..before.clone()
+    };
+    h.external(vec![External::Updated {
+        previous: Some(before),
+        note: locked,
+    }]);
+    h.keys("alt-cmd-f");
+    h.type_text("cat");
+    h.keys("tab");
+    h.type_text("dog");
+    h.keys("enter");
+    h.app
+        .update_in(h.cx, |app, window, cx| app.replace_all(window, cx));
+    h.cx.run_until_parked();
+    assert_eq!(h.markdown(), "a cat, a cat");
+    assert_eq!(h.app.update(h.cx, |app, _| app.test_notice()), None);
+    let editor = h.app.update(h.cx, |app, _| app.test_editor());
+    assert_eq!(
+        editor.update(h.cx, |editor, _| editor.find_status()).total,
+        2
+    );
+}
+
 // The options narrow the query, and a pattern's groups fill the replacement.
 #[gpui::test]
 fn regular_expressions_replace_with_their_groups(cx: &mut TestAppContext) {

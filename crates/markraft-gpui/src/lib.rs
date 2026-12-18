@@ -1290,7 +1290,17 @@ impl EditorView {
             replaced: 0,
             skipped: hits.len(),
         };
-        let Some(replacement) = replace::replace(&self.state, &self.types, &shown, &hits) else {
+        // The find follows every change to the note by searching it again,
+        // and a replacement is worked out as a change per hit. It is worked
+        // out on a state that searches for nothing; the edit it gives is for
+        // the same document.
+        let Ok(quiet) = self.state.update([TransactionSpec::new()
+            .effect(find::effect(find::Command::Query(FindQuery::default())))
+            .add_to_history(false)])
+        else {
+            return skipped_all;
+        };
+        let Some(replacement) = replace::replace(quiet.state(), &self.types, &shown, &hits) else {
             return skipped_all;
         };
         if !self.dispatch_isolated([replacement.spec], cx) {

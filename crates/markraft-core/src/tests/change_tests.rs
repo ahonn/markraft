@@ -182,6 +182,49 @@ fn desc_maps_the_same_way_without_content() {
 }
 
 #[test]
+fn the_changes_reaching_a_range_are_the_ones_that_touch_it() {
+    let schema = test_schema();
+    let d = doc(
+        &schema,
+        [
+            n(&schema, "paragraph", [t(&schema, "abcdef")]),
+            n(&schema, "paragraph", [t(&schema, "ghijkl")]),
+        ],
+    );
+    let strong = m(&schema, "strong");
+    let cs = set(
+        &schema,
+        &d,
+        vec![
+            Change::replace(1, 3, text_slice(&schema, "X")),
+            Change::add_mark(5, 7, strong),
+            Change::insert(10, text_slice(&schema, "YZ")),
+            Change::delete(12, 14),
+        ],
+    );
+    let all = cs.iter_changes();
+    assert_eq!(all.len(), 4);
+    let ends = |change: &ChangeRange| match change {
+        ChangeRange::Replaced { from_b, to_b, .. } | ChangeRange::Marked { from_b, to_b, .. } => {
+            (*from_b, *to_b)
+        }
+    };
+    for from in 0..=cs.length_after() {
+        for to in from..=cs.length_after() {
+            let expected: Vec<ChangeRange> = all
+                .iter()
+                .filter(|change| {
+                    let (start, end) = ends(change);
+                    end >= from && start <= to
+                })
+                .cloned()
+                .collect();
+            assert_eq!(cs.changes_reaching(from, to), expected, "{from}..={to}");
+        }
+    }
+}
+
+#[test]
 fn iter_changes_reports_both_coordinate_frames() {
     let schema = test_schema();
     let d = one_paragraph(&schema);

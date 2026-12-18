@@ -120,8 +120,9 @@ impl SelectionKind for ReadingSelection {
         slice: Slice,
         style: ReplacementStyle,
     ) -> TransactionSpec {
-        let projection = crate::projection::Projection::of(doc, schema);
         let selected = self.replacement_range(doc);
+        let projection =
+            crate::projection::Projection::around(doc, schema, selected.from..selected.to);
         let range = selected.from..selected.to;
         let inherit = style == ReplacementStyle::Receiving;
         let ranges = if slice.is_empty() || !inherit {

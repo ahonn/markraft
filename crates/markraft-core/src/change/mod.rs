@@ -706,12 +706,30 @@ impl ChangeSet {
 
     /// The ranges this set changes, in starting-document order.
     pub fn iter_changes(&self) -> Vec<ChangeRange> {
+        self.changes_reaching(0, usize::MAX)
+    }
+
+    /// The ranges this set changes that reach `from..=to` of the document it
+    /// produces, its ends included, in order.
+    ///
+    /// A caller that asks about one node at a time uses this: listing every
+    /// change builds the content each one inserts, which over the nodes of a
+    /// long edit is the square of its length.
+    pub fn changes_reaching(&self, from: usize, to: usize) -> Vec<ChangeRange> {
         let mut out = Vec::new();
         let mut pos_a = 0usize;
         let mut pos_b = 0usize;
         for section in &self.sections {
+            if pos_b > to {
+                break;
+            }
             let end_a = pos_a + section.len;
             let end_b = pos_b + section.len_after();
+            if end_b < from {
+                pos_a = end_a;
+                pos_b = end_b;
+                continue;
+            }
             match &section.op {
                 SectionOp::Keep => {}
                 SectionOp::Mark(mods) => out.push(ChangeRange::Marked {
