@@ -507,7 +507,7 @@ impl WorkspaceView {
             }
             Intent::PinNote(id) => self.toggle_pin(&id, cx),
             Intent::TrashNote(id) => self.confirm_trash(id, true, window, cx),
-            Intent::Select(id) => self.select_note(&id, window, cx),
+            Intent::Select(id) => self.select_result(&id, window, cx),
             Intent::CodeLanguage(language) => self.apply_code_language(language, window, cx),
             Intent::CopyMarkdown => {
                 self.copy_markdown(cx);
@@ -1351,6 +1351,22 @@ impl WorkspaceView {
                 }),
         )
     }
+    /// Open a note from the Browse list. One listed for what it says opens
+    /// with the first place it says it selected.
+    fn select_result(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let query = self.search_text(cx);
+        let said = self
+            .notes
+            .library
+            .excerpt(id, &query, self.path.as_deref())
+            .is_some();
+        self.select_note(id, window, cx);
+        if said {
+            self.editor().update(cx, |editor, cx| {
+                editor.select_first_reading(query.trim(), cx);
+            });
+        }
+    }
     fn picker(&self, heading: bool, cx: &mut Context<Self>) -> Div {
         let query = self.query().read(cx).text().to_owned();
         let notes = self.matching_notes(query.trim());
@@ -1407,7 +1423,13 @@ impl WorkspaceView {
                     self.i18n.text("notes.no-file")
                 }
             });
-            let meta = if note.path.is_none() && self.record_backed() {
+            let excerpt = self
+                .notes
+                .library
+                .excerpt(&note.id, &query, self.path.as_deref());
+            let meta = if let Some(excerpt) = &excerpt {
+                excerpt.text.clone()
+            } else if note.path.is_none() && self.record_backed() {
                 status.clone()
             } else {
                 format!("{status} · {location}")
@@ -1538,29 +1560,56 @@ impl WorkspaceView {
                                                 .bg(notes_style(self.dark).marker),
                                         )
                                     })
-                                    // Two parts, so the location can be shortened
-                                    // on its own while the status stays whole.
-                                    .child(
-                                        div()
-                                            .flex_shrink_0()
-                                            .text_size(px(12.))
-                                            .line_height(px(18.))
-                                            .text_color(self.muted())
-                                            .child(if stored_without_path {
-                                                status.clone()
-                                            } else {
-                                                format!("{status} ·")
-                                            }),
-                                    )
-                                    .child(
-                                        div()
-                                            .min_w_0()
-                                            .text_size(px(12.))
-                                            .line_height(px(18.))
-                                            .text_color(location_color)
-                                            .truncate()
-                                            .child(location),
-                                    ),
+                                    .children(match excerpt {
+                                        // What the note says about the query stands
+                                        // where the row would say when and where.
+                                        Some(excerpt) => vec![
+                                            div()
+                                                .min_w_0()
+                                                .text_size(px(12.))
+                                                .line_height(px(18.))
+                                                .text_color(self.muted())
+                                                .truncate()
+                                                .child(
+                                                    StyledText::new(excerpt.text).with_highlights(
+                                                        [(
+                                                            excerpt.matched,
+                                                            HighlightStyle {
+                                                                color: Some(self.control_text()),
+                                                                font_weight: Some(
+                                                                    FontWeight::SEMIBOLD,
+                                                                ),
+                                                                ..Default::default()
+                                                            },
+                                                        )],
+                                                    ),
+                                                )
+                                                .into_any_element(),
+                                        ],
+                                        // Two parts, so the location can be shortened
+                                        // on its own while the status stays whole.
+                                        None => vec![
+                                            div()
+                                                .flex_shrink_0()
+                                                .text_size(px(12.))
+                                                .line_height(px(18.))
+                                                .text_color(self.muted())
+                                                .child(if stored_without_path {
+                                                    status.clone()
+                                                } else {
+                                                    format!("{status} ·")
+                                                })
+                                                .into_any_element(),
+                                            div()
+                                                .min_w_0()
+                                                .text_size(px(12.))
+                                                .line_height(px(18.))
+                                                .text_color(location_color)
+                                                .truncate()
+                                                .child(location)
+                                                .into_any_element(),
+                                        ],
+                                    }),
                             ),
                     )
                     .child(controls),
@@ -1656,7 +1705,7 @@ impl WorkspaceView {
                 "enter" => {
                     if let Some(note) = notes.get(self.picker.row()) {
                         let id = note.id.clone();
-                        self.select_note(&id, window, cx);
+                        self.select_result(&id, window, cx);
                     }
                 }
                 _ => return false,

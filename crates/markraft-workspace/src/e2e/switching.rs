@@ -43,3 +43,28 @@ fn switching_notes_keeps_each_notes_edits_and_undo(cx: &mut TestAppContext) {
         "beta2\n"
     );
 }
+
+// A note that Browse lists for what it says opens with that text selected,
+// hidden syntax around it or not. A note listed by its title opens as before.
+#[gpui::test]
+fn a_note_found_by_its_text_opens_on_the_match(cx: &mut TestAppContext) {
+    let mut h = open_with(
+        cx,
+        &[
+            ("alpha.md", "alpha\n"),
+            ("plan.md", "Plan\n\nfirst\n\nThe **Budget** is due.\n"),
+        ],
+        |_| {},
+    );
+    h.browse_to("alpha");
+    h.browse_to("budget");
+    assert_eq!(h.active_name(), "plan.md");
+    h.type_text("cost");
+    assert_eq!(h.markdown(), "Plan\n\nfirst\n\nThe **cost** is due.");
+
+    h.browse_to("alpha");
+    h.browse_to("plan");
+    assert_eq!(h.active_name(), "plan.md");
+    let selection = h.selection();
+    assert!(selection.is_cursor(), "{selection:?}");
+}

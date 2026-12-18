@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use std::{
     collections::{HashMap, HashSet},
     env, fs, io,
+    ops::Range,
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
     time::{SystemTime, UNIX_EPOCH},
@@ -933,6 +934,9 @@ impl PartialEq for SearchIndex {
 #[derive(Clone, Debug)]
 struct SearchEntry {
     document: Node,
+    /// What the note says, as a reader sees it.
+    plain: String,
+    /// `plain` in lower case, which is what a query is matched against.
     text: String,
     title: String,
     /// The title a host gave the note, which neither its text nor its path says.
@@ -940,11 +944,125 @@ struct SearchEntry {
 }
 impl SearchEntry {
     fn of(note: &Note) -> Self {
+        let plain = doc::plain_text(&note.document);
         Self {
             document: note.document.clone(),
-            text: doc::plain_text(&note.document).to_lowercase(),
+            text: plain.to_lowercase(),
+            plain,
             title: note.title().to_lowercase(),
             given_title: note.title_override.clone(),
+        }
+    }
+}
+
+impl SearchEntry {
+    /// The entry for `note`, made again when the note has changed since.
+    fn current<'a>(index: &'a mut HashMap<String, SearchEntry>, note: &Note) -> &'a SearchEntry {
+        let entry = index
+            .entry(note.id.clone())
+            .or_insert_with(|| SearchEntry::of(note));
+        if entry.document != note.document || entry.given_title != note.title_override {
+            *entry = SearchEntry::of(note);
+        }
+        entry
+    }
+}
+
+/// The bytes of `text` that its lower-case form holds at `lowered`. Lower case
+/// can be longer or shorter than the character it came from, so the offsets of
+/// the two differ.
+fn original_range(text: &str, lowered: Range<usize>) -> Option<Range<usize>> {
+    let (mut at, mut start, mut end) = (0, None, None);
+    for (offset, character) in text.char_indices() {
+        if start.is_none() && at >= lowered.start {
+            start = Some(offset);
+        }
+        if at >= lowered.end {
+            end = Some(offset);
+            break;
+        }
+        at += character.to_lowercase().map(char::len_utf8).sum::<usize>();
+    }
+    Some(start?..end.unwrap_or(text.len()))
+}
+
+/// How wide a character is beside a Latin letter: 2 for the ideographs,
+/// syllables and pictographs that fill a square, and 1 for the rest.
+fn columns_of(grapheme: &str) -> usize {
+    match grapheme.chars().next() {
+        Some(first) if first >= '\u{2E80}' || ('\u{1100}'..='\u{11FF}').contains(&first) => 2,
+        _ => 1,
+    }
+}
+
+/// One line of a note with the part of it a search matched.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Excerpt {
+    /// The line, shortened at both ends where it is long. A shortened end
+    /// carries an ellipsis.
+    pub text: String,
+    /// The bytes of `text` that matched.
+    pub matched: Range<usize>,
+}
+
+impl Excerpt {
+    /// How much of the line is kept before the match, in the columns a
+    /// terminal would give it: a row is narrow, and the match has to be in
+    /// the part of it that shows.
+    const LEAD: usize = 16;
+    /// How many characters are kept from the start of the match on. A row cuts
+    /// what does not fit, so this only bounds what is handed over.
+    const TAIL: usize = 160;
+
+    /// The line of `text` holding `matched`, cut between whole characters as a
+    /// reader counts them.
+    fn around(text: &str, matched: Range<usize>) -> Excerpt {
+        let line_start = text[..matched.start].rfind('\n').map_or(0, |at| at + 1);
+        let line_end = text[matched.start..]
+            .find('\n')
+            .map_or(text.len(), |at| matched.start + at);
+        let matched = matched.start..matched.end.min(line_end);
+        let before = text[line_start..matched.start].trim_start();
+        let mut columns = 0;
+        let lead = before
+            .grapheme_indices(true)
+            .rev()
+            .find(|(_, grapheme)| {
+                columns += columns_of(grapheme);
+                columns > Self::LEAD
+            })
+            .map_or(0, |(at, grapheme)| at + grapheme.len());
+        let after = &text[matched.start..line_end];
+        let tail = after
+            .grapheme_indices(true)
+            .nth(Self::TAIL)
+            .map_or(after.len(), |(at, _)| at)
+            .max(matched.len());
+        let mut excerpt = String::new();
+        if lead > 0 {
+            excerpt.push('…');
+        }
+        // A cut inside a word drops what is left of the word, where the kept
+        // part has a space to start again from.
+        let kept = &before[lead..];
+        let inside_word = before[..lead]
+            .chars()
+            .next_back()
+            .is_some_and(|c| !c.is_whitespace());
+        let kept = match kept.find(char::is_whitespace) {
+            Some(space) if inside_word => &kept[space..],
+            _ => kept,
+        };
+        excerpt.push_str(kept.trim_start());
+        let start = excerpt.len();
+        excerpt.push_str(&after[..tail]);
+        if tail < after.len() {
+            excerpt.push('…');
+        }
+        Excerpt {
+            text: excerpt,
+            matched: start..start + matched.len(),
         }
     }
 }
@@ -1126,12 +1244,7 @@ impl Library {
             let rank = if query.is_empty() {
                 0
             } else {
-                let entry = index
-                    .entry(note.id.clone())
-                    .or_insert_with(|| SearchEntry::of(note));
-                if entry.document != note.document || entry.given_title != note.title_override {
-                    *entry = SearchEntry::of(note);
-                }
+                let entry = SearchEntry::current(&mut index, note);
                 // A title taken from the text is matched there, and a placeholder
                 // title is not something the note says.
                 let titled = entry.given_title.is_some() && entry.title.contains(&query);
@@ -1164,6 +1277,34 @@ impl Library {
                 .then(a.id.cmp(&b.id))
         });
         matches.into_iter().map(|(_, note)| note).collect()
+    }
+
+    /// The line of the note `id` that first says `query`, for a search result
+    /// whose row would not otherwise show why the note is listed. `None` when
+    /// the note's title or its file's location already holds the query, and
+    /// when the note does not say it at all.
+    pub fn excerpt(&self, id: &str, query: &str, root: Option<&Path>) -> Option<Excerpt> {
+        let query = query.trim().to_lowercase();
+        if query.is_empty() {
+            return None;
+        }
+        let note = self.note(id)?;
+        let mut index = self
+            .search_index
+            .0
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let entry = SearchEntry::current(&mut index, note);
+        let shown = entry.title.contains(&query)
+            || note
+                .location(root)
+                .is_some_and(|path| path.to_lowercase().contains(&query));
+        if shown {
+            return None;
+        }
+        let lowered = entry.text.find(&query)?;
+        let matched = original_range(&entry.plain, lowered..lowered + query.len())?;
+        Some(Excerpt::around(&entry.plain, matched))
     }
 
     pub fn validate(&self) -> Result<(), StoreError> {
@@ -1887,5 +2028,60 @@ mod tests {
             ["A note could not be read.", "The settings were reset."]
         );
         assert!(notices.take().is_empty());
+    }
+
+    /// A library whose one note says `markdown`.
+    fn library_saying(markdown: &str) -> (Library, String) {
+        let mut library = Library::default();
+        let id = library.active_id.clone();
+        library.set_document(&id, doc::from_markdown(markdown));
+        (library, id)
+    }
+
+    fn excerpt_of(markdown: &str, query: &str) -> Option<(String, String)> {
+        let (library, id) = library_saying(markdown);
+        let excerpt = library.excerpt(&id, query, None)?;
+        let matched = excerpt.text[excerpt.matched.clone()].to_owned();
+        Some((excerpt.text, matched))
+    }
+
+    #[test]
+    fn an_excerpt_is_the_line_that_first_says_the_query() {
+        let note = "Title\n\nfirst line\n\nThe **Budget** is due.\n\nbudget again";
+        assert_eq!(
+            excerpt_of(note, "budget"),
+            Some(("The Budget is due.".into(), "Budget".into()))
+        );
+        // What the row already shows needs no excerpt.
+        assert_eq!(excerpt_of(note, "title"), None);
+        assert_eq!(excerpt_of(note, "absent"), None);
+        assert_eq!(excerpt_of(note, "  "), None);
+    }
+
+    #[test]
+    fn a_long_line_is_cut_between_whole_characters() {
+        let lead = "界".repeat(40);
+        let family = "👨‍👩‍👧";
+        let note = format!("Title\n\n{lead}{family}needle{}", "x".repeat(400));
+        let (text, matched) = excerpt_of(&note, "NEEDLE").expect("an excerpt");
+        assert_eq!(matched, "needle");
+        assert!(text.starts_with(&format!("…{}{family}needle", "界".repeat(7))), "{text}");
+        assert!(text.ends_with("x…") && text.chars().count() < 200, "{text}");
+    }
+
+    #[test]
+    fn a_long_line_starts_again_at_a_word() {
+        let note = "Title\n\nA long line that reaches the quarterly budget 2026 figure.";
+        assert_eq!(
+            excerpt_of(note, "2026"),
+            Some(("…budget 2026 figure.".into(), "2026".into()))
+        );
+    }
+
+    #[test]
+    fn a_match_is_found_where_lower_case_changes_length() {
+        // `İ` is two bytes and its lower case is three.
+        let (text, matched) = excerpt_of("Title\n\nİİİ Straße", "straße").expect("an excerpt");
+        assert_eq!((text.as_str(), matched.as_str()), ("İİİ Straße", "Straße"));
     }
 }

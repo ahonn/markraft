@@ -1368,6 +1368,29 @@ impl EditorView {
         self.run_find(find::Command::FromCursor { query, forward }, cx);
     }
 
+    /// Select the first place the note reads `text`, in any letter case, and
+    /// bring it into view. The find state is left as it is. `false` when the
+    /// note does not read it.
+    pub fn select_first_reading(&mut self, text: &str, cx: &mut Context<Self>) -> bool {
+        let shown = shown::ShownText::build(
+            self.analysis.projection(),
+            &self.types,
+            &conceal::Reveal::nothing(),
+        );
+        let Some(hit) = search::search(&shown, &FindQuery::plain(text))
+            .ok()
+            .and_then(|found| found.into_iter().next())
+            .map(|found| found.hit.document.0)
+        else {
+            return false;
+        };
+        let spec = TransactionSpec::new()
+            .selection(Selection::text(hit.start, hit.end))
+            .add_to_history(false)
+            .scroll_into_view();
+        self.edit(cx, false, vec![spec]).is_some()
+    }
+
     fn run_find(&mut self, command: find::Command, cx: &mut Context<Self>) {
         let previous = self.state.field(&self.find).cloned().unwrap_or_default();
         let next = find::apply(&previous, &self.state, &self.types, &command);
