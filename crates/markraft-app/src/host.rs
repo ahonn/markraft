@@ -35,6 +35,14 @@ impl UpdateServices for Updates {
     fn postpone(&self, continuation: RelaunchContinuation) {
         self.updater.postpone(continuation);
     }
+    #[cfg(feature = "mac-app-store")]
+    fn review_page(&self) -> Option<&'static str> {
+        Some(crate::updater::REVIEW_PAGE)
+    }
+    #[cfg(feature = "mac-app-store")]
+    fn request_rating(&self) {
+        self.updater.request_rating();
+    }
 }
 impl markraft_workspace::standalone::instance::RequestSource for crate::instance::Instance {
     fn requests(&self) -> Vec<markraft_workspace::standalone::instance::Request> {

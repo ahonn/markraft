@@ -770,6 +770,35 @@ impl WorkspaceView {
             file.update(|settings| settings.preferences.clone_from(preferences));
         }
     }
+    /// Count a save towards the request for a rating, in a copy that a store
+    /// distributes.
+    fn count_save(&mut self) {
+        if self.updater.review_page().is_none() {
+            return;
+        }
+        use chrono::Datelike;
+        let day = chrono::Local::now().date_naive().num_days_from_ce();
+        if let Some(file) = &mut self.settings {
+            file.update(|settings| settings.usage.record_save(day));
+        }
+    }
+    /// Ask the store for a rating once this copy has been written with enough.
+    /// Each version asks once. The caller is a moment at which the person has
+    /// finished something and is not typing.
+    pub(in crate::app) fn request_rating_when_due(&mut self) {
+        if self.updater.review_page().is_none() {
+            return;
+        }
+        let (version, _) = crate::platform::app_version();
+        let Some(file) = &mut self.settings else {
+            return;
+        };
+        if !file.settings().usage.rating_due(&version) {
+            return;
+        }
+        file.update(|settings| settings.usage.rating_asked(&version));
+        self.updater.request_rating();
+    }
     /// Run `done` once the settings file holds what the view has asked of it, or
     /// has said why it does not. A host's workspace has no file to wait for.
     pub(in crate::app) fn settle_settings(
@@ -836,6 +865,9 @@ impl WorkspaceView {
             if let Some(file) = &mut self.settings {
                 file.update(|settings| settings.open_files = saved.open_files);
             }
+        }
+        if saved.result.is_ok() && !saved.changes.is_empty() {
+            self.count_save();
         }
         if !saved.conflicts.is_empty() && completion == SaveCompletion::Current {
             // Storage won mid-save: toast and refresh so the editor adopts its content.

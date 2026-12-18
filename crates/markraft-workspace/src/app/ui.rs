@@ -1381,6 +1381,8 @@ impl WorkspaceView {
                 editor.select_first_reading(query.trim(), cx);
             });
         }
+        // The person has just found a note and has not started to type in it.
+        self.request_rating_when_due();
     }
     fn picker(&self, heading: bool, cx: &mut Context<Self>) -> Div {
         let query = self.query().read(cx).text().to_owned();

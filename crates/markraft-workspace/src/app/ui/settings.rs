@@ -186,6 +186,8 @@ struct Snapshot {
     /// Whether this copy updates itself. One that a store updates has no update
     /// controls to show.
     self_updating: bool,
+    /// The store page that takes a review, in a copy that a store distributes.
+    review_page: Option<&'static str>,
     /// None where this copy has no updater to ask: unbundled, or not configured.
     automatic_updates: Option<bool>,
     image_name: ImageNaming,
@@ -251,6 +253,7 @@ impl WorkspaceView {
             images,
             new_note_name: workspace.new_note_name,
             self_updating: self.updater.updates_itself(),
+            review_page: self.updater.review_page(),
             automatic_updates: self.updater.automatically_checks(),
             image_name: workspace.image_name,
             daily: workspace.daily.clone(),
@@ -2041,6 +2044,20 @@ impl SettingsView {
         let mut page = vec![identity, group_gap()];
         if s.self_updating {
             page.push(row(Some(s.i18n.text("settings.updates")), updates, p));
+        }
+        if let Some(review_page) = s.review_page {
+            let review = button(
+                "write-review",
+                s.i18n.text("settings.write-review"),
+                p,
+                open(review_page),
+            );
+            // The store's own name, which it does not translate.
+            page.push(row(
+                Some("App Store".to_owned()),
+                vec![line(vec![review.into_any_element()])],
+                p,
+            ));
         }
         page.push(row(
             Some(s.i18n.text("settings.links")),

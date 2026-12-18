@@ -246,6 +246,54 @@ impl Pref {
     }
 }
 
+/// How much this copy has been written with. Only the request for a store
+/// rating reads it, so a copy that no store distributes leaves it empty.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Usage {
+    /// Saves counted, up to [`Usage::SAVES`].
+    saves: u32,
+    /// Days with a save, up to [`Usage::DAYS`].
+    days: u32,
+    /// The last day counted, as its number in the local calendar.
+    last_day: Option<i32>,
+    /// The version that last asked for a rating.
+    rating_asked: Option<String>,
+}
+
+impl Usage {
+    /// The saves and the days with a save after which a rating is asked for.
+    const SAVES: u32 = 10;
+    const DAYS: u32 = 5;
+
+    /// Count a save made on `day`. Neither count goes past what a rating
+    /// needs, so the settings file is not written for every save from then on.
+    pub fn record_save(&mut self, day: i32) {
+        self.saves = (self.saves + 1).min(Self::SAVES);
+        if self.days < Self::DAYS && self.last_day != Some(day) {
+            self.days += 1;
+            self.last_day = Some(day);
+        }
+    }
+
+    /// Whether to ask for a rating now: the copy has been written with enough,
+    /// and `version` has not asked yet.
+    pub fn rating_due(&self, version: &str) -> bool {
+        self.saves >= Self::SAVES
+            && self.days >= Self::DAYS
+            && self.rating_asked.as_deref() != Some(version)
+    }
+
+    /// `version` has asked. It does not ask again.
+    pub fn rating_asked(&mut self, version: &str) {
+        self.rating_asked = Some(version.to_owned());
+    }
+
+    fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
 /// Per-machine state kept outside the notes folder.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -256,6 +304,8 @@ pub struct Settings {
     /// The files from outside the notes folder that are open as notes.
     pub open_files: Vec<PathBuf>,
     pub preferences: Preferences,
+    #[serde(skip_serializing_if = "Usage::is_empty")]
+    pub usage: Usage,
     /// Where the unreadable settings file was kept when these settings had to
     /// fall back to the defaults. It belongs to this launch, not to the file, so
     /// it is never written back.
@@ -593,6 +643,51 @@ mod tests {
             assert!(settings.write(&path).is_err());
             assert!(!path.exists());
         }
+    }
+
+    #[test]
+    fn a_rating_is_due_after_ten_saves_on_five_days_and_once_for_a_version() {
+        let mut usage = Usage::default();
+        // Many saves on one day are one day.
+        for _ in 0..20 {
+            usage.record_save(100);
+        }
+        assert!(!usage.rating_due("1.0.0"));
+        for day in 101..104 {
+            usage.record_save(day);
+        }
+        assert!(!usage.rating_due("1.0.0"), "four days");
+        usage.record_save(104);
+        assert!(usage.rating_due("1.0.0"));
+
+        usage.rating_asked("1.0.0");
+        assert!(!usage.rating_due("1.0.0"));
+        assert!(usage.rating_due("1.1.0"), "the next version asks again");
+
+        // Five days with too few saves are not enough either.
+        let mut usage = Usage::default();
+        for day in 0..5 {
+            usage.record_save(day);
+        }
+        assert!(!usage.rating_due("1.0.0"));
+    }
+
+    #[test]
+    fn counting_stops_where_a_rating_needs_no_more() {
+        let mut usage = Usage::default();
+        for day in 0..10 {
+            usage.record_save(day);
+            usage.record_save(day);
+        }
+        let full = usage.clone();
+        usage.record_save(11);
+        assert_eq!(usage, full, "nothing left to write to the settings file");
+    }
+
+    #[test]
+    fn settings_without_use_do_not_name_it() {
+        let text = serde_json::to_string(&Settings::default()).unwrap();
+        assert!(!text.contains("usage"), "{text}");
     }
 
     #[test]

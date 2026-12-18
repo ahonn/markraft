@@ -30,6 +30,7 @@ mod math;
 mod media;
 mod paste;
 mod preferences;
+mod rating;
 mod records;
 mod sweep;
 mod switching;

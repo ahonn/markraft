@@ -15,4 +15,4 @@ pub use direct::Updater;
 #[cfg(not(feature = "direct-distribution"))]
 mod store;
 #[cfg(not(feature = "direct-distribution"))]
-pub use store::Updater;
+pub use store::{REVIEW_PAGE, Updater};

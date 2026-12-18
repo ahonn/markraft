@@ -52,6 +52,19 @@ pub(crate) fn open_with<'a>(
     files: &[(&str, &str)],
     configure: impl FnOnce(&mut Preferences),
 ) -> Harness<'a> {
+    open_over(cx, files, None, configure, crate::app::Services::headless())
+}
+
+/// [`open_with`], with `services` around the view, and over a settings file
+/// that holds `settings` when the launch reads it.
+pub(crate) fn open_over<'a>(
+    cx: &'a mut TestAppContext,
+    files: &[(&str, &str)],
+    settings: Option<&str>,
+    configure: impl FnOnce(&mut Preferences),
+    services: crate::app::Services,
+) -> Harness<'a> {
+    let seed = settings;
     let root = tempfile::tempdir().expect("a temporary directory");
     let notes = root.path().join("notes");
     std::fs::create_dir_all(&notes).expect("the notes folder");
@@ -62,6 +75,9 @@ pub(crate) fn open_with<'a>(
         std::fs::write(path, text).expect("a seeded note");
     }
     let settings = root.path().join("settings.json");
+    if let Some(seed) = seed {
+        std::fs::write(&settings, seed).expect("the settings file");
+    }
     cx.update(|cx| {
         #[cfg(feature = "unstable-standalone")]
         gpui_base::init(cx);
@@ -80,7 +96,7 @@ pub(crate) fn open_with<'a>(
                 settings,
                 Some(store),
                 library,
-                crate::app::Services::headless(),
+                services,
             ),
             window,
             cx,

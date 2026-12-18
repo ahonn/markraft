@@ -25,6 +25,14 @@ pub trait UpdateServices {
         None
     }
     fn postpone(&self, _: RelaunchContinuation) {}
+    /// The store page that takes a review of this copy. `None` for a copy that
+    /// no store distributes: it never asks for a rating.
+    fn review_page(&self) -> Option<&'static str> {
+        None
+    }
+    /// Ask the store to show its request for a rating. The store decides
+    /// whether it shows one, and how often.
+    fn request_rating(&self) {}
 }
 pub struct Disabled;
 impl UpdateServices for Disabled {}
