@@ -123,7 +123,8 @@
 //! # Not implemented
 //!
 //! `.`, `J`, marks, macros and named registers. `:` and search are left to the host,
-//! which binds its command list and find controls in idle Normal mode. Search is
+//! which binds its command list and find controls in idle Normal mode; [`ex`] reads
+//! the `:` commands that take arguments, for the host to run. Search is
 //! not an operator motion. Nothing joins two lines, so nothing can join two table
 //! rows either.
 
@@ -131,6 +132,7 @@
 
 mod command;
 mod edit;
+pub mod ex;
 mod host;
 mod motion;
 mod object;

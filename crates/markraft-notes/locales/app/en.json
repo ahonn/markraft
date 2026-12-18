@@ -85,6 +85,8 @@
     "move-block-up": "Move Block Up",
     "move-block-down": "Move Block Down",
     "undo": "Undo",
+    "substitute-line": "Replace in This Line",
+    "substitute-note": "Replace in the Note",
     "unpin-note": "Unpin Note",
     "search-web": "Search the Web",
     "share-text": "Share…",

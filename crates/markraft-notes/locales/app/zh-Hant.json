@@ -85,6 +85,8 @@
     "move-block-up": "上移區塊",
     "move-block-down": "下移區塊",
     "undo": "復原",
+    "substitute-line": "在目前這一行取代",
+    "substitute-note": "在整篇筆記中取代",
     "unpin-note": "取消釘選筆記",
     "search-web": "搜尋網頁",
     "share-text": "分享…",

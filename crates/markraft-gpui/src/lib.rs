@@ -54,7 +54,7 @@ pub use extension::{
     ActionHandler, CaretShape, EXTENSION_ORIGIN_PREFIX, EditorCx, Extension, ExtensionHandle,
     ExtensionPayload, InputPolicy, Overlay, Update,
 };
-pub use find::{FindStatus, ReplaceOutcome};
+pub use find::{FindStatus, ReplaceLines, ReplaceOutcome};
 pub use markraft_core::commands::ColumnAlignment;
 pub use markraft_core::kind::{CalloutAttrs, DocTypes, DocumentKind, Formatting, PlainKind};
 use markraft_core::kind::{chains, conceal, reorder};
@@ -1235,12 +1235,14 @@ impl EditorView {
         let Some(current) = found.current_range() else {
             return false;
         };
-        let outcome = self.replace_hits(
-            found.query(),
-            replacement,
-            |hit| hit.document.0 == current,
-            cx,
-        );
+        let outcome = self
+            .replace_hits(
+                found.query(),
+                replacement,
+                |hit| hit.document.0 == current,
+                cx,
+            )
+            .unwrap_or_default();
         if outcome.replaced == 0 {
             return false;
         }
@@ -1257,30 +1259,80 @@ impl EditorView {
         let Some(found) = self.state.field(&self.find).cloned() else {
             return ReplaceOutcome::default();
         };
-        let outcome = self.replace_hits(found.query(), replacement, |_| true, cx);
+        let outcome = self
+            .replace_hits(found.query(), replacement, |_| true, cx)
+            .unwrap_or_default();
         if outcome.replaced > 0 {
             self.run_find(find::Command::Query(found.query().clone()), cx);
         }
         outcome
     }
 
+    /// Replace hits of `query` line by line, as one undoable edit, whatever
+    /// the find bar looks for: in the caret's line or in every line, and the
+    /// first hit of a line or every hit. A line is a textblock. `None` when
+    /// `query` is a regular expression that does not compile.
+    pub fn replace_in_lines(
+        &mut self,
+        query: &FindQuery,
+        replacement: &str,
+        lines: ReplaceLines,
+        every: bool,
+        cx: &mut Context<Self>,
+    ) -> Option<ReplaceOutcome> {
+        let projection = self.projection();
+        let line_of = |pos: usize| {
+            projection
+                .line_at(pos)
+                .or_else(|| projection.line_at(pos.checked_sub(1)?))
+        };
+        let only = match lines {
+            ReplaceLines::All => None,
+            ReplaceLines::Caret => {
+                let head = self.state.selection().head(self.state.doc());
+                // A caret between two blocks is in no line, and nothing is replaced.
+                Some(line_of(head)?)
+            }
+        };
+        let mut last = None;
+        let outcome = self.replace_hits(
+            query,
+            replacement,
+            |hit| {
+                let line = line_of(hit.document.0.start);
+                if only.is_some_and(|only| line != Some(only)) || (!every && line == last) {
+                    return false;
+                }
+                last = line;
+                true
+            },
+            cx,
+        )?;
+        // The hits the find bar marks were found in the text before the edit.
+        if outcome.replaced > 0
+            && let Some(found) = self.state.field(&self.find).cloned()
+        {
+            self.run_find(find::Command::Query(found.query().clone()), cx);
+        }
+        Some(outcome)
+    }
+
     /// Replace the hits of `query` that `keep` accepts, found afresh in the
-    /// reading text the replacement is planned against.
+    /// reading text the replacement is planned against. `keep` sees them in
+    /// document order. `None` when the pattern does not compile.
     fn replace_hits(
         &mut self,
         query: &FindQuery,
         replacement: &str,
-        keep: impl Fn(&markraft_core::kind::reading::ReadingMatch) -> bool,
+        mut keep: impl FnMut(&markraft_core::kind::reading::ReadingMatch) -> bool,
         cx: &mut Context<Self>,
-    ) -> ReplaceOutcome {
+    ) -> Option<ReplaceOutcome> {
         let shown = shown::ShownText::build(
             self.analysis.projection(),
             &self.types,
             &conceal::Reveal::nothing(),
         );
-        let Ok(found) = search::search(&shown, query) else {
-            return ReplaceOutcome::default();
-        };
+        let found = search::search(&shown, query).ok()?;
         let hits: Vec<_> = found
             .into_iter()
             .filter(|found| keep(&found.hit))
@@ -1301,18 +1353,18 @@ impl EditorView {
             .effect(find::effect(find::Command::Query(FindQuery::default())))
             .add_to_history(false)])
         else {
-            return skipped_all;
+            return Some(skipped_all);
         };
         let Some(replacement) = replace::replace(quiet.state(), &self.types, &shown, &hits) else {
-            return skipped_all;
+            return Some(skipped_all);
         };
         if !self.dispatch_isolated([replacement.spec], cx) {
-            return skipped_all;
+            return Some(skipped_all);
         }
-        ReplaceOutcome {
+        Some(ReplaceOutcome {
             replaced: replacement.replaced,
             skipped: replacement.skipped,
-        }
+        })
     }
 
     /// Select the next hit, wrapping to the first.

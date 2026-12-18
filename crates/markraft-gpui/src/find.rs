@@ -108,6 +108,16 @@ pub struct FindStatus {
     pub total: usize,
 }
 
+/// Which lines [`crate::EditorView::replace_in_lines`] replaces hits in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum ReplaceLines {
+    /// The line the caret is in.
+    Caret,
+    /// Every line of the document.
+    All,
+}
+
 /// What Replace All did.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ReplaceOutcome {

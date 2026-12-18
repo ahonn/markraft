@@ -85,6 +85,8 @@
     "move-block-up": "Mover bloque arriba",
     "move-block-down": "Mover bloque abajo",
     "undo": "Deshacer",
+    "substitute-line": "Reemplazar en esta línea",
+    "substitute-note": "Reemplazar en la nota",
     "unpin-note": "Desfijar nota",
     "search-web": "Buscar en la web",
     "share-text": "Compartir…",

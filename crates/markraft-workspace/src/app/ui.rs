@@ -115,6 +115,8 @@ enum Intent {
     Quit,
     Undo,
     Redo,
+    /// vim's `:s` and `:%s`, as the command line gave it.
+    Substitute(markraft_vim::ex::Substitute),
     /// Several intents in turn, as `:wq` saves and then hides.
     Then(Vec<Intent>),
 }
@@ -311,6 +313,12 @@ fn ex_commands() -> Vec<Command> {
     ]
 }
 
+/// What follows the `:` of a vim command line. The fullwidth colon that a
+/// Chinese input method types counts as the same.
+fn ex_line(query: &str) -> Option<&str> {
+    query.strip_prefix(':').or_else(|| query.strip_prefix('：'))
+}
+
 /// The icon a command shows in the ⌘K panel and in the `/` menu.
 fn intent_icon(intent: &Intent) -> Icon {
     match intent {
@@ -473,6 +481,10 @@ impl WorkspaceView {
                     Box::new(markraft_gpui::Redo)
                 };
                 window.dispatch_action(action, cx);
+            }
+            Intent::Substitute(substitute) => {
+                self.intent(Intent::Back, window, cx);
+                self.substitute(&substitute, cx);
             }
             Intent::Then(intents) => {
                 for intent in intents {
@@ -2134,13 +2146,23 @@ impl WorkspaceView {
         })
     }
     fn filtered_actions(&self, cx: &App) -> Vec<Command> {
-        let query = self
-            .query()
-            .read(cx)
-            .text()
-            .to_owned()
-            .trim()
-            .to_lowercase();
+        let typed = self.query().read(cx).text().trim().to_owned();
+        // A substitution is the one `:` command that is not a name: its pattern
+        // and its replacement are read as they were typed, and nothing else
+        // answers the line.
+        if let Some(substitute) = ex_line(&typed).and_then(markraft_vim::ex::substitute) {
+            let label = if substitute.whole_note {
+                "command.substitute-note"
+            } else {
+                "command.substitute-line"
+            };
+            return vec![Command::new(
+                "ex-substitute",
+                label,
+                Intent::Substitute(substitute),
+            )];
+        }
+        let query = typed.to_lowercase();
         let editor = self.editor();
         let editor = editor.read(cx);
         let block = doc::Block::active(editor.state(), &editor.projection());
@@ -2157,7 +2179,7 @@ impl WorkspaceView {
         // one it already names in full or as vim abbreviates it goes first, so Return
         // runs `:w` rather than a longer command it is also the start of. The fullwidth
         // colon a Chinese input method types counts as the same.
-        if let Some(typed) = query.strip_prefix(':').or_else(|| query.strip_prefix('：')) {
+        if let Some(typed) = ex_line(&query) {
             let typed = typed.trim();
             let mut items: Vec<_> = items
                 .filter(|command| command.intent.is_some())

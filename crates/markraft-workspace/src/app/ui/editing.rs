@@ -62,6 +62,7 @@ impl WorkspaceView {
                 | Intent::Block(_)
                 | Intent::Undo
                 | Intent::Redo
+                | Intent::Substitute(_)
                 | Intent::EditLink
                 | Intent::Link
                 | Intent::InsertTable
@@ -110,6 +111,7 @@ impl WorkspaceView {
             Intent::Redo => CommandState::enabled(
                 writable && markraft_core::history::redo_depth(editor.state()) > 0,
             ),
+            Intent::Substitute(_) => CommandState::enabled(writable),
             Intent::EditLink | Intent::Unlink => {
                 CommandState::enabled(writable && editor.active_link().is_some())
             }

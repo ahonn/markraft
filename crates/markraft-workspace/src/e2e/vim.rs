@@ -122,6 +122,84 @@ fn vim_colon_runs_the_command_it_names(cx: &mut TestAppContext) {
     h.assert_round_trip("vim colon commands");
 }
 
+/// The notice on screen.
+fn notice(h: &mut super::harness::Harness<'_>) -> Option<String> {
+    h.app.update(h.cx, |app, _| app.test_notice())
+}
+
+/// Type `line` after a `:` and run it.
+fn ex(h: &mut super::harness::Harness<'_>, line: &str) {
+    h.keys(":");
+    h.type_text(line);
+    h.keys("enter");
+}
+
+// `:s` replaces in the block of the caret and `:%s` in the whole note: the first
+// hit of each block, or every hit with `g`. Each command is one undo step.
+#[gpui::test]
+fn vim_substitute_replaces_in_the_line_or_the_note(cx: &mut TestAppContext) {
+    let mut h = open_with(cx, &[("s.md", "one One one\n\none **one** two\n")], |p| {
+        p.editor.vim_mode = true
+    });
+    h.keys("cmd-up :");
+    h.type_text("s/one/1/");
+    assert_eq!(
+        action_labels(&mut h),
+        Some(vec!["Replace in This Line".to_owned()])
+    );
+    h.keys("enter");
+    assert_eq!(action_labels(&mut h), None);
+    assert_eq!(h.markdown(), "1 One one\n\none **one** two");
+    assert_eq!(notice(&mut h).as_deref(), Some("Replaced 1."));
+
+    // `g` takes every hit of the line, and `i` either case.
+    h.keys("u");
+    ex(&mut h, "s/one/1/gi");
+    assert_eq!(h.markdown(), "1 1 1\n\none **one** two");
+    h.keys("u");
+    assert_eq!(h.markdown(), "one One one\n\none **one** two");
+
+    // The whole note: the first hit of each block.
+    h.keys(":");
+    h.type_text("%s/one/1/");
+    assert_eq!(
+        action_labels(&mut h),
+        Some(vec!["Replace in the Note".to_owned()])
+    );
+    h.keys("enter");
+    assert_eq!(h.markdown(), "1 One one\n\n1 **one** two");
+    h.keys("u");
+
+    // A group, and a hit inside a styled span, which keeps its style.
+    ex(&mut h, r"%s/(o)ne/\1x/g");
+    assert_eq!(h.markdown(), "ox One ox\n\nox **ox** two");
+    h.keys("u");
+    assert_eq!(h.markdown(), "one One one\n\none **one** two");
+    h.assert_round_trip("vim substitute");
+}
+
+// A pattern that finds nothing, or does not compile, changes nothing and says so.
+#[gpui::test]
+fn vim_substitute_says_when_it_replaced_nothing(cx: &mut TestAppContext) {
+    let mut h = open_with(cx, &[("s.md", "one\n\ntwo\n")], |p| {
+        p.editor.vim_mode = true
+    });
+    h.keys("cmd-up");
+    // `two` is not in the line of the caret.
+    ex(&mut h, "s/two/2/");
+    assert_eq!(h.markdown(), "one\n\ntwo");
+    assert_eq!(notice(&mut h).as_deref(), Some("No results"));
+    ex(&mut h, "s/(/2/");
+    assert_eq!(h.markdown(), "one\n\ntwo");
+    assert_eq!(
+        notice(&mut h).as_deref(),
+        Some("The pattern is not a valid regular expression.")
+    );
+    // Vim stays in Normal mode after the command line.
+    h.keys("x");
+    assert_eq!(h.markdown(), "ne\n\ntwo");
+}
+
 // The commands that exist only for `:` stay out of the panel's own search, and
 // `:` is text, not a command line, in Insert mode.
 #[gpui::test]

@@ -38,6 +38,18 @@ pub(super) struct VimFind {
     query: String,
 }
 
+/// What to say after a replacement of several hits.
+pub(super) fn replaced_message(outcome: markraft_gpui::ReplaceOutcome) -> Message {
+    match (outcome.replaced, outcome.skipped) {
+        (0, 0) => Message::new("surfaces.find.no-results"),
+        (0, _) => Message::new("surfaces.find.not-replaced"),
+        (replaced, 0) => Message::new("surfaces.find.replaced").arg("count", replaced.to_string()),
+        (replaced, skipped) => Message::new("surfaces.find.replaced-skipping")
+            .arg("count", replaced.to_string())
+            .arg("skipped", skipped.to_string()),
+    }
+}
+
 impl WorkspaceView {
     /// The field's text with the bar's options.
     pub(super) fn find_query(&self, cx: &App) -> FindQuery {
@@ -107,17 +119,7 @@ impl WorkspaceView {
         let outcome = self
             .editor()
             .update(cx, |editor, cx| editor.replace_all_find(&replacement, cx));
-        let message = match (outcome.replaced, outcome.skipped) {
-            (0, 0) => Message::new("surfaces.find.no-results"),
-            (0, _) => Message::new("surfaces.find.not-replaced"),
-            (replaced, 0) => {
-                Message::new("surfaces.find.replaced").arg("count", replaced.to_string())
-            }
-            (replaced, skipped) => Message::new("surfaces.find.replaced-skipping")
-                .arg("count", replaced.to_string())
-                .arg("skipped", skipped.to_string()),
-        };
-        self.inform(message, cx);
+        self.inform(replaced_message(outcome), cx);
         cx.notify();
     }
 

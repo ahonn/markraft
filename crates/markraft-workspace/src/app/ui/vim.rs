@@ -42,6 +42,33 @@ impl WorkspaceView {
         cx.notify();
     }
 
+    /// Run `:s` or `:%s` on the note, and say how many hits it replaced. The
+    /// pattern is a regular expression on the text as it reads, as it is in
+    /// the find bar.
+    pub(in crate::app) fn substitute(
+        &mut self,
+        substitute: &markraft_vim::ex::Substitute,
+        cx: &mut Context<Self>,
+    ) {
+        let query = markraft_gpui::FindQuery::plain(substitute.pattern.as_str())
+            .regex(true)
+            .case_sensitive(!substitute.ignore_case);
+        let lines = if substitute.whole_note {
+            markraft_gpui::ReplaceLines::All
+        } else {
+            markraft_gpui::ReplaceLines::Caret
+        };
+        let outcome = self.editor().update(cx, |editor, cx| {
+            editor.replace_in_lines(&query, &substitute.replacement, lines, substitute.every, cx)
+        });
+        let message = match outcome {
+            Some(outcome) => super::super::find::replaced_message(outcome),
+            None => Message::new("surfaces.find.invalid-pattern"),
+        };
+        self.inform(message, cx);
+        cx.notify();
+    }
+
     /// The mode a note's editor reported through `EditorEvent::Extension`. It is kept per
     /// note, so switching notes shows the mode that note's editor is actually in.
     pub(in crate::app) fn vim_effect(

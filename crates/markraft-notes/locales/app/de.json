@@ -85,6 +85,8 @@
     "move-block-up": "Block nach oben bewegen",
     "move-block-down": "Block nach unten bewegen",
     "undo": "Widerrufen",
+    "substitute-line": "In dieser Zeile ersetzen",
+    "substitute-note": "In der Notiz ersetzen",
     "unpin-note": "Notiz loslösen",
     "search-web": "Im Web suchen",
     "share-text": "Teilen …",

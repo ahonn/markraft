@@ -85,6 +85,8 @@
     "move-block-up": "上移块",
     "move-block-down": "下移块",
     "undo": "撤销",
+    "substitute-line": "在当前行替换",
+    "substitute-note": "在整篇笔记中替换",
     "unpin-note": "取消置顶笔记",
     "search-web": "搜索网页",
     "share-text": "共享…",

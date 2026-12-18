@@ -85,6 +85,8 @@
     "move-block-up": "블록 위로 이동",
     "move-block-down": "블록 아래로 이동",
     "undo": "실행 취소",
+    "substitute-line": "이 줄에서 바꾸기",
+    "substitute-note": "메모에서 바꾸기",
     "unpin-note": "노트 고정 해제",
     "search-web": "웹 검색",
     "share-text": "공유…",

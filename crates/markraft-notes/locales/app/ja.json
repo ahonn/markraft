@@ -85,6 +85,8 @@
     "move-block-up": "ブロックを上へ移動",
     "move-block-down": "ブロックを下へ移動",
     "undo": "取り消す",
+    "substitute-line": "この行で置換",
+    "substitute-note": "メモ全体で置換",
     "unpin-note": "ノートのピン固定を解除",
     "search-web": "Webで検索",
     "share-text": "共有…",
