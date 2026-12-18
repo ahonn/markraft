@@ -180,9 +180,10 @@ impl WorkspaceView {
         let note = self.notes.library.active_note();
         // A note with no file yet has nothing to rename: one with text is saved first,
         // and the pill opens once that save has given it a file.
-        let file_backend = self.file_backed();
+        let awaits_a_file =
+            self.notes.persistence.is_some() && !self.backing().stores_pathless_notes();
         let path = note.path.clone();
-        if file_backend && path.is_none() {
+        if awaits_a_file && path.is_none() {
             if !note.document_is_empty() {
                 let id = note.id.clone();
                 self.flush_then(window, cx, move |this, window, cx| {
@@ -233,7 +234,7 @@ impl WorkspaceView {
             cx,
         );
         self.set_query(stem, cx);
-        let label = self.i18n.text(if file_backend {
+        let label = self.i18n.text(if awaits_a_file {
             "input.name-label"
         } else {
             "command.rename"
@@ -277,7 +278,7 @@ impl WorkspaceView {
         let name = self.query().read(cx).text().trim().to_owned();
         let operation = std::rc::Rc::new(());
         self.interaction.rename_mut().unwrap().operation = Some(operation.clone());
-        if self.record_backed() {
+        if self.backing() == Backing::Records {
             if name.is_empty() {
                 self.finish_rename(&operation, false, window, cx);
                 return;

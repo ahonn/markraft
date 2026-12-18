@@ -108,6 +108,29 @@ impl WorkspaceView {
         self.open_daily_note(today, window, cx);
     }
 
+    /// Finish what the person was in the middle of, so that the note about to be
+    /// made opens over settled state. Returns the number of this opening: a later
+    /// one takes the screen from it.
+    fn settle_before_a_new_note(&mut self, cx: &mut Context<Self>) -> u64 {
+        self.close_popover(cx);
+        self.cancel_input(cx);
+        self.editor()
+            .update(cx, |editor, cx| editor.cancel_composition(cx));
+        self.sync_documents(cx);
+        self.io.opening += 1;
+        self.io.opening
+    }
+
+    /// Take the note that storage made, unless the library has it already, as it
+    /// does when another writer made the same note first.
+    fn adopt_created(&mut self, note: crate::storage::Note) -> String {
+        let id = note.id.clone();
+        if self.notes.library.note(&id).is_none() {
+            self.notes.library.adopt(note);
+        }
+        id
+    }
+
     /// Open `day`'s note, making it first when there is none.
     ///
     /// A new one is written at once, through the persistence worker and without
@@ -122,18 +145,12 @@ impl WorkspaceView {
         if self.is_reloading() {
             return;
         }
-        if self.record_backed() {
+        if self.backing() == Backing::Records {
             if let Some(id) = self.daily_notes().get(&day).cloned() {
                 self.select_note(&id, window, cx);
                 return;
             }
-            self.close_popover(cx);
-            self.cancel_input(cx);
-            self.editor()
-                .update(cx, |editor, cx| editor.cancel_composition(cx));
-            self.sync_documents(cx);
-            self.io.opening += 1;
-            let opening = self.io.opening;
+            let opening = self.settle_before_a_new_note(cx);
             let future = self
                 .notes
                 .persistence
@@ -150,10 +167,7 @@ impl WorkspaceView {
                 cx,
                 move |this, result, window, cx| match result {
                     Ok(note) => {
-                        let id = note.id.clone();
-                        if this.notes.library.note(&id).is_none() {
-                            this.notes.library.adopt(note);
-                        }
+                        let id = this.adopt_created(note);
                         if this.io.opening == opening {
                             this.select_note(&id, window, cx);
                         }
@@ -187,12 +201,7 @@ impl WorkspaceView {
             self.select_note(&id, window, cx);
             return;
         }
-        self.close_popover(cx);
-        self.cancel_input(cx);
-        self.editor().update(cx, |e, cx| e.cancel_composition(cx));
-        self.sync_documents(cx);
-        self.io.opening += 1;
-        let opening = self.io.opening;
+        let opening = self.settle_before_a_new_note(cx);
         let now = chrono::Local::now().naive_local();
         let template = settings.template.clone();
         let template_name = template
@@ -226,10 +235,7 @@ impl WorkspaceView {
                     Message::new("notice.daily-template-missing").arg("name", template_name),
                 );
             }
-            let id = created.note.id.clone();
-            if this.notes.library.note(&id).is_none() {
-                this.notes.library.adopt(created.note);
-            }
+            let id = this.adopt_created(created.note);
             if this.io.opening == opening && this.notes.library.select(&id) {
                 this.ensure_session(window, cx);
                 this.set_panel(Panel::Editor, cx);

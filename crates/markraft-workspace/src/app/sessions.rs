@@ -524,21 +524,13 @@ impl WorkspaceView {
 }
 
 impl WorkspaceView {
-    /// Whether notes are files in a Markdown folder. File commands, such as
-    /// reveal, rename on disk, and open in place, need this.
-    pub(in crate::app) fn file_backed(&self) -> bool {
-        self.notes
-            .persistence
-            .as_ref()
-            .is_some_and(|p| p.file_backed())
-    }
-
-    /// Whether notes are records in a host backend, with no file behind them.
-    pub(in crate::app) fn record_backed(&self) -> bool {
-        self.notes
-            .persistence
-            .as_ref()
-            .is_some_and(|p| !p.file_backed())
+    /// Which kind of notes this workspace shows. See [`Backing`] for what
+    /// follows from it.
+    pub(in crate::app) fn backing(&self) -> Backing {
+        match &self.notes.persistence {
+            Some(persistence) if !persistence.file_backed() => Backing::Records,
+            _ => Backing::Folder,
+        }
     }
 
     pub(in crate::app) fn remote_image_fetcher(&self) -> Option<markraft_gpui::RemoteImageFetcher> {

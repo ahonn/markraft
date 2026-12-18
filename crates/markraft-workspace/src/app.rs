@@ -1,5 +1,6 @@
 use crate::locale::Message;
 mod assets;
+mod backing;
 mod embedding;
 use crate::EditorLocaleExt;
 mod carry;
@@ -18,6 +19,7 @@ mod ring;
 mod sessions;
 mod toolbar;
 use crate::fs::StoreError;
+use backing::Backing;
 use sessions::Sessions;
 mod workspace;
 
@@ -545,16 +547,19 @@ impl WorkspaceView {
             let (External::Updated { note, .. } | External::Removed(note)) = &change;
             let id = note.id.clone();
             if self.notes.library.deletions.contains_key(&id) {
-                if self.record_backed() {
+                match self.backing() {
                     // A local delete must not acquire a newer CAS token for unseen content.
                     // Restore the note before adopting the external version.
-                    self.notes.library.restore_deleted(&id);
-                    self.feedback.queue(crate::storage::conflicts_kept(1));
-                } else {
-                    if let Some(persistence) = &self.notes.persistence {
-                        persistence.acknowledge_changes(vec![change]);
+                    Backing::Records => {
+                        self.notes.library.restore_deleted(&id);
+                        self.feedback.queue(crate::storage::conflicts_kept(1));
                     }
-                    continue;
+                    Backing::Folder => {
+                        if let Some(persistence) = &self.notes.persistence {
+                            persistence.acknowledge_changes(vec![change]);
+                        }
+                        continue;
+                    }
                 }
             }
             let revision = self.io.external_revision(&id);
@@ -563,26 +568,7 @@ impl WorkspaceView {
                 note.id != id
             });
             let local = self.notes.library.note(&id).cloned();
-            let metadata_conflict = self.record_backed()
-                && local.as_ref().is_some_and(|local| match &change {
-                    External::Updated { previous, note } => {
-                        previous.as_ref().is_some_and(|previous| {
-                            let metadata = |note: &crate::storage::Note| {
-                                (
-                                    note.title_override.clone(),
-                                    note.logical_key.clone(),
-                                    note.pinned,
-                                )
-                            };
-                            metadata(local) != metadata(previous)
-                                && metadata(local) != metadata(note)
-                        })
-                    }
-                    External::Removed(note) => {
-                        local.title_override != note.title_override || local.pinned != note.pinned
-                    }
-                });
-            if !metadata_conflict && !workspace::needs_recovery(local.as_ref(), &change) {
+            if !workspace::needs_recovery(local.as_ref(), &change, self.backing()) {
                 ready.push(change);
                 continue;
             }
@@ -1374,7 +1360,7 @@ impl WorkspaceView {
             // is not something this does.
             return;
         }
-        if self.record_backed() {
+        if self.backing() == Backing::Records {
             let mut matches = self.notes.library.notes.iter().filter(|note| {
                 crate::storage::Note::linked_record(page).map_or_else(
                     || note.title().eq_ignore_ascii_case(page),
@@ -1933,7 +1919,7 @@ impl WorkspaceView {
     /// stays open when the new one cannot be. Missing folders are created so Change…
     /// and Retry can recover an empty path.
     fn open_folder(&mut self, directory: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
-        if self.record_backed() {
+        if !self.backing().has_folder() {
             self.inform(Message::new("notice.host-storage-folder"), cx);
             return;
         }

@@ -1418,7 +1418,7 @@ impl WorkspaceView {
                 Some(_) => self.muted(),
                 None => notes_style(self.dark).marker,
             };
-            let stored_without_path = note.path.is_none() && self.record_backed();
+            let stored_without_path = note.path.is_none() && self.backing().stores_pathless_notes();
             let location = location.unwrap_or_else(|| {
                 if stored_without_path {
                     String::new()
@@ -1432,7 +1432,7 @@ impl WorkspaceView {
                 .excerpt(&note.id, &query, self.path.as_deref());
             let meta = if let Some(excerpt) = &excerpt {
                 excerpt.text.clone()
-            } else if note.path.is_none() && self.record_backed() {
+            } else if stored_without_path {
                 status.clone()
             } else {
                 format!("{status} · {location}")
@@ -2090,7 +2090,7 @@ impl WorkspaceView {
             ));
         }
         // Low-frequency, high-stakes: last so it is not hit by accident.
-        if !self.record_backed() {
+        if self.backing().has_folder() {
             items.push(Command::new(
                 "folder-action",
                 if self.path.is_some() {

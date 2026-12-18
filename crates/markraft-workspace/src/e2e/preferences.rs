@@ -309,7 +309,8 @@ fn a_setting_changed_without_a_notes_folder_is_kept(cx: &mut TestAppContext) {
             break kept;
         }
         std::thread::sleep(std::time::Duration::from_millis(20));
-        cx.executor().advance_clock(std::time::Duration::from_millis(50));
+        cx.executor()
+            .advance_clock(std::time::Duration::from_millis(50));
     };
     assert!(kept, "the setting did not reach the settings file");
 }

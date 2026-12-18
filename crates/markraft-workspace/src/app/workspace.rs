@@ -27,15 +27,18 @@ impl Operations {
     }
 }
 
-/// Decide whether adopting disk state requires a durable copy of local edits.
-/// Permission-only changes keep the local document and need no recovery.
+/// Decide whether adopting the stored state requires a durable copy of the local
+/// note: its text was edited here and changed there, or storage keeps its title
+/// and pin and those were. Permission-only changes keep the local document and
+/// need no recovery.
 pub(super) fn needs_recovery(
     local: Option<&crate::storage::Note>,
     change: &crate::vault::External,
+    backing: super::backing::Backing,
 ) -> bool {
     use crate::vault::External;
     let Some(local) = local else { return false };
-    match change {
+    let text = match change {
         External::Updated { previous, note } => {
             local.document != note.document
                 && previous.as_ref().is_none_or(|previous| {
@@ -43,7 +46,8 @@ pub(super) fn needs_recovery(
                 })
         }
         External::Removed(note) => local.document != note.document,
-    }
+    };
+    text || (backing.keeps_metadata() && super::backing::metadata_conflict(local, change))
 }
 
 const SAVE_DELAY: Duration = Duration::from_millis(350);
@@ -127,11 +131,15 @@ impl SaveState {
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
+    use super::super::backing::Backing;
     use super::*;
 
     #[test]
     fn reconciliation_preserves_local_edits_until_recovery_succeeds() {
         use crate::{doc, storage::Library, vault::External};
+        fn needs_recovery(local: Option<&crate::storage::Note>, change: &External) -> bool {
+            super::needs_recovery(local, change, Backing::Folder)
+        }
         let mut library = Library::default();
         let id = library.active_id.clone();
         library.set_document(&id, doc::from_markdown("original"));
@@ -160,6 +168,22 @@ mod tests {
             }
         ));
         assert!(!needs_recovery(None, &update));
+    }
+
+    #[test]
+    fn a_title_changed_here_is_recovered_only_where_storage_keeps_titles() {
+        use crate::{storage::Library, vault::External};
+        let before = Library::default().active_note().clone();
+        let mut local = before.clone();
+        local.title_override = Some("Mine".into());
+        let mut stored = before.clone();
+        stored.title_override = Some("Theirs".into());
+        let update = External::Updated {
+            previous: Some(before),
+            note: stored,
+        };
+        assert!(needs_recovery(Some(&local), &update, Backing::Records));
+        assert!(!needs_recovery(Some(&local), &update, Backing::Folder));
     }
 
     #[test]

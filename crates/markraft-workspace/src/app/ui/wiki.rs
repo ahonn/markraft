@@ -217,7 +217,7 @@ impl WorkspaceView {
     /// is in is left out because a link to itself is not what `[[` is for.
     pub(in crate::app) fn refresh_link_targets(&mut self) {
         let root = self.path.as_deref();
-        let records = self.record_backed();
+        let records = self.backing().stores_pathless_notes();
         let live = || {
             self.notes
                 .library
