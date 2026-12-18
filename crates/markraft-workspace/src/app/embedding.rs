@@ -12,17 +12,20 @@ impl WorkspaceView {
         cx: &mut Context<Self>,
     ) -> Result<Self, WorkspaceError> {
         let state_directory = folders.state_dir;
-        let settings_path = state_directory.join("workspace.json");
         let notes_directory = crate::storage::ensure_notes_folder(&folders.notes_dir)?;
-        let (store, library) = Store::open_library(notes_directory.clone(), state_directory)?;
+        let (store, library) = Store::open(notes_directory.clone(), &state_directory)?;
+        let house = markraft_commonmark::HouseStyleHandle::default();
+        let persistence = Self::start_persistence(store, house.clone());
         let mut view = Self::new(
-            Parts::over_store(
+            Parts::in_host(
                 Some(notes_directory),
-                settings_path,
-                Some(store),
-                library,
-                Preferences::embedded(options.preferences),
-                Services::Embedded,
+                Some(state_directory),
+                Notes {
+                    library,
+                    persistence: Some(persistence),
+                },
+                house,
+                options.preferences,
             ),
             window,
             cx,
@@ -58,18 +61,16 @@ impl WorkspaceView {
         let house = session.house();
         let (library, persistence) = session.into_parts();
         let mut view = Self::new(
-            Parts {
-                path: None,
-                settings_path: PathBuf::new(),
-                notes: Notes {
+            Parts::in_host(
+                None,
+                None,
+                Notes {
                     library,
                     persistence,
                 },
                 house,
-                preferences: Preferences::embedded(options.preferences),
-                error: None,
-                services: Services::Embedded,
-            },
+                options.preferences,
+            ),
             window,
             cx,
         );
@@ -115,7 +116,7 @@ impl WorkspaceView {
         self.editor().clone()
     }
     pub fn preferences(&self) -> crate::storage::EditorPreferences {
-        self.preferences.editor()
+        self.preferences.editor.clone()
     }
     pub fn set_options(
         &mut self,
@@ -170,11 +171,7 @@ impl WorkspaceView {
         let Some(persistence) = &self.notes.persistence else {
             return Box::pin(async { Err(WorkspaceError::Closed) });
         };
-        let pending = persistence.flush_async(
-            revision,
-            self.notes.library.clone(),
-            self.preferences.clone(),
-        );
+        let pending = persistence.flush_async(revision, self.notes.library.clone());
         Box::pin(async move {
             let saved = pending.await?;
             saved.result?;
@@ -259,11 +256,7 @@ impl WorkspaceView {
             done(self, Err(WorkspaceError::Closed), window, cx);
             return;
         };
-        let pending = persistence.flush_async(
-            revision,
-            self.notes.library.clone(),
-            self.preferences.clone(),
-        );
+        let pending = persistence.flush_async(revision, self.notes.library.clone());
         self.run_host_io(
             pending,
             window,
@@ -310,7 +303,11 @@ impl WorkspaceView {
         // That error screen has no accepted writes and must still be closable.
         if self.notes.persistence.is_none() {
             self.closing = true;
-            done(Ok(()), window, cx);
+            // A setting changed on that screen is still worth keeping, and a
+            // settings file that cannot be written must not hold the window open.
+            self.settle_settings(window, cx, move |_, _, window, cx| {
+                done(Ok(()), window, cx);
+            });
             return;
         }
         self.context_menus.dismiss();
@@ -330,21 +327,30 @@ impl WorkspaceView {
                 done(Err(error), window, cx);
                 return;
             }
-            let pending = this
-                .notes
-                .persistence
-                .as_ref()
-                .expect("saved worker exists")
-                .shutdown_async();
-            this.run_host_io(pending, window, cx, move |this, result, window, cx| {
-                if result.is_ok() {
-                    this.notes.persistence.take();
-                } else {
+            this.settle_settings(window, cx, move |this, settled, window, cx| {
+                if let Err(error) = settled {
                     this.closing = false;
                     this.reloading
                         .store(false, std::sync::atomic::Ordering::Relaxed);
+                    done(Err(error.into()), window, cx);
+                    return;
                 }
-                done(result, window, cx);
+                let pending = this
+                    .notes
+                    .persistence
+                    .as_ref()
+                    .expect("saved worker exists")
+                    .shutdown_async();
+                this.run_host_io(pending, window, cx, move |this, result, window, cx| {
+                    if result.is_ok() {
+                        this.notes.persistence.take();
+                    } else {
+                        this.closing = false;
+                        this.reloading
+                            .store(false, std::sync::atomic::Ordering::Relaxed);
+                    }
+                    done(result, window, cx);
+                });
             });
         });
     }
@@ -363,9 +369,8 @@ mod tests {
             super::WorkspaceView::new(
                 super::Parts::over_store(
                     None,
-                    root.path().join("settings.json"),
+                    crate::settings::SettingsFile::read(root.path().join("settings.json")),
                     None,
-                    Default::default(),
                     Default::default(),
                     super::Services::headless(),
                 ),

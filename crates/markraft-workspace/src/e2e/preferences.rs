@@ -3,6 +3,7 @@
 //! edit on, and is what the next launch reads.
 
 use super::harness::{open, open_with};
+use crate::settings::Pref;
 use crate::storage::*;
 use gpui::TestAppContext;
 
@@ -97,7 +98,7 @@ fn equation_numbering_reaches_existing_and_new_editors(cx: &mut TestAppContext) 
             ("alpha.md", "alpha\n\n$$x$$\n"),
             ("beta.md", "beta\n\n$$y$$\n"),
         ],
-        |preferences| preferences.auto_number_equations = true,
+        |preferences| preferences.editor.auto_number_equations = true,
     );
     let first = h.app.update(h.cx, |app, _| app.test_editor());
     assert!(first.update(h.cx, |editor, _| editor.auto_number_equations()));
@@ -232,17 +233,83 @@ fn a_changed_preference_is_what_the_next_launch_reads(cx: &mut TestAppContext) {
     h.set_preference(Pref::TextSize(99.));
     h.set_preference(Pref::SettingsPage("editor".into()));
     let expected = h.app.update(h.cx, |app, _| app.test_preferences());
-    assert_eq!(expected.text_size, *Preferences::TEXT_SIZES.end());
+    assert_eq!(
+        expected.editor.text_size,
+        *EditorPreferences::TEXT_SIZES.end()
+    );
 
     let saved = h.saved_preferences(|saved| {
-        saved.vim_mode && saved.settings_page == "editor" && saved.language == language
+        saved.editor.vim_mode
+            && saved.settings_page == "editor"
+            && saved.editor.language == language
     });
     let saved = saved.expect("a readable settings file");
-    assert!(saved.vim_mode);
-    assert!(saved.auto_number_equations);
-    assert_eq!(saved.font, EditorFont::Mono);
-    assert_eq!(saved.bullet_marker, BulletMarker::Star);
-    assert_eq!(saved.text_size, expected.text_size);
+    assert!(saved.editor.vim_mode);
+    assert!(saved.editor.auto_number_equations);
+    assert_eq!(saved.editor.font, EditorFont::Mono);
+    assert_eq!(saved.editor.bullet_marker, BulletMarker::Star);
+    assert_eq!(saved.editor.text_size, expected.editor.text_size);
     assert_eq!(saved.settings_page, "editor");
-    assert_eq!(saved.language, language);
+    assert_eq!(saved.editor.language, language);
+}
+
+// The next launch restores the files that were open from outside the notes
+// folder, so the settings file has to learn of each as it is opened.
+#[gpui::test]
+fn a_file_opened_from_outside_the_folder_is_remembered_for_the_next_launch(
+    cx: &mut TestAppContext,
+) {
+    let mut h = open(cx, |_| {});
+    let outside = h.root().join("outside.md");
+    std::fs::write(&outside, "elsewhere\n").expect("a writable temporary directory");
+    h.open_path(&outside);
+    let outside = outside.canonicalize().expect("the opened file");
+    let settings = h.root().join("settings.json");
+    let mut remembered = Vec::new();
+    h.wait_until(|_| {
+        remembered = crate::settings::Settings::read(&settings)
+            .map(|settings| settings.open_files)
+            .unwrap_or_default();
+        !remembered.is_empty()
+    });
+    assert_eq!(remembered, [outside]);
+}
+
+// The settings are the application's own. A notes folder that could not be
+// opened is no reason to lose a setting changed on the screen that says so.
+#[gpui::test]
+fn a_setting_changed_without_a_notes_folder_is_kept(cx: &mut TestAppContext) {
+    let root = tempfile::tempdir().expect("a temporary directory");
+    let settings = root.path().join("settings.json");
+    let file = crate::settings::SettingsFile::read(settings.clone());
+    let (view, cx) = cx.add_window_view(|window, cx| {
+        crate::WorkspaceView::new(
+            crate::app::Parts::over_store(
+                None,
+                file,
+                None,
+                Default::default(),
+                crate::app::Services::headless(),
+            ),
+            window,
+            cx,
+        )
+    });
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.test_set_preference(Pref::VimMode(true), window, cx)
+        })
+    });
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    let kept = loop {
+        cx.run_until_parked();
+        let kept = crate::settings::Settings::read(&settings)
+            .is_ok_and(|settings| settings.preferences.editor.vim_mode);
+        if kept || std::time::Instant::now() > deadline {
+            break kept;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        cx.executor().advance_clock(std::time::Duration::from_millis(50));
+    };
+    assert!(kept, "the setting did not reach the settings file");
 }

@@ -36,7 +36,8 @@ use crate::{
     instance::Instance,
     persistence::{Event, Persistence, Saved},
     platform::{Platform, PlatformEvent, Shortcut},
-    storage::{Library, Preferences},
+    settings::{Preferences, SettingsFile},
+    storage::Library,
     updater::Updater,
     vault::{External, Store},
 };
@@ -127,7 +128,12 @@ pub struct WorkspaceView {
     house: markraft_commonmark::HouseStyleHandle,
     /// The notes folder, once one has been chosen.
     path: Option<PathBuf>,
-    settings_path: PathBuf,
+    /// The standalone application's settings file, which the view writes as the
+    /// preferences and the open files change.
+    settings: Option<SettingsFile>,
+    /// Where state that is not a note is kept: the folder of the settings file,
+    /// or the one a host named. `None` for notes in a host's own backend.
+    state_directory: Option<PathBuf>,
     /// A host owns the window and the settings. The view then leaves the window's
     /// title, size and focus alone and keeps no settings file.
     embedded: bool,
@@ -157,6 +163,8 @@ pub struct WorkspaceView {
     feedback: Feedback,
     /// What the Settings window's rows say was refused.
     settings_errors: ui::settings::SettingsErrors,
+    /// The banner's sentence about the settings file, while its last write failed.
+    settings_failure: Option<Message>,
     /// Whether macOS will launch Markraft at login, as last asked. Asking takes a
     /// round trip to a system service, too slow for every frame of the Settings
     /// window, so it is asked when that window comes forward and after a change.
@@ -247,7 +255,11 @@ impl Services {
 /// What a workspace view is built from, apart from its window.
 pub(crate) struct Parts {
     path: Option<PathBuf>,
-    settings_path: PathBuf,
+    /// The standalone application's settings file. A host's workspace has none.
+    settings: Option<SettingsFile>,
+    /// Where state that is not a note is kept. `None` for notes that a host
+    /// keeps in a backend of its own.
+    state_directory: Option<PathBuf>,
     notes: Notes,
     house: markraft_commonmark::HouseStyleHandle,
     preferences: Preferences,
@@ -255,29 +267,49 @@ pub(crate) struct Parts {
     services: Services,
 }
 impl Parts {
-    /// The parts of a view over a Markdown folder. `store` is `None` when the
-    /// folder could not be opened, and the view then says so.
+    /// The parts of the standalone application's view over a Markdown folder.
+    /// `store` is `None` when the folder could not be opened, and the view then
+    /// says so.
     pub(crate) fn over_store(
         path: Option<PathBuf>,
-        settings_path: PathBuf,
+        settings: SettingsFile,
         store: Option<Store>,
         library: Library,
-        preferences: Preferences,
         services: Services,
     ) -> Self {
         let house = markraft_commonmark::HouseStyleHandle::default();
         let persistence = store.map(|store| WorkspaceView::start_persistence(store, house.clone()));
         Self {
             path,
-            settings_path,
+            state_directory: Some(settings.directory().to_owned()),
+            preferences: settings.settings().preferences.clone(),
+            settings: Some(settings),
             notes: Notes {
                 library,
                 persistence,
             },
             house,
-            preferences,
             error: None,
             services,
+        }
+    }
+    /// The parts of a view in a host's window. The host keeps the preferences.
+    pub(in crate::app) fn in_host(
+        path: Option<PathBuf>,
+        state_directory: Option<PathBuf>,
+        notes: Notes,
+        house: markraft_commonmark::HouseStyleHandle,
+        preferences: crate::EditorPreferences,
+    ) -> Self {
+        Self {
+            path,
+            settings: None,
+            state_directory,
+            notes,
+            house,
+            preferences: Preferences::embedded(preferences),
+            error: None,
+            services: Services::Embedded,
         }
     }
     /// Show `error`, found on the way to the first window, once the view is up.
@@ -291,7 +323,8 @@ impl WorkspaceView {
     pub(crate) fn new(parts: Parts, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let Parts {
             path,
-            settings_path,
+            settings,
+            state_directory,
             notes,
             house,
             preferences,
@@ -312,9 +345,9 @@ impl WorkspaceView {
             } => (platform, updater, instance, false),
         };
         let path = path.map(|path| path.canonicalize().unwrap_or(path));
-        let i18n = crate::locale::I18n::for_preference(&preferences.language);
+        let i18n = crate::locale::I18n::for_preference(&preferences.editor.language);
 
-        let dark = preferences.dark_mode.unwrap_or(matches!(
+        let dark = preferences.editor.dark_mode.unwrap_or(matches!(
             window.appearance(),
             WindowAppearance::Dark | WindowAppearance::VibrantDark
         ));
@@ -385,10 +418,10 @@ impl WorkspaceView {
             }
         });
         let pointer_inside = platform.as_ref().is_none_or(|p| p.pointer_inside(window));
-        let emoji = markraft_gpui::EmojiInsertion::new(preferences.emoji_characters);
-        let shortcuts = std::sync::Arc::new(preferences.markdown_shortcuts.into());
-        let pairs = std::sync::Arc::new(preferences.auto_pair.into());
-        let quote_pairs = std::sync::Arc::new((!preferences.text_checking.quotes).into());
+        let emoji = markraft_gpui::EmojiInsertion::new(preferences.editor.emoji_characters);
+        let shortcuts = std::sync::Arc::new(preferences.editor.markdown_shortcuts.into());
+        let pairs = std::sync::Arc::new(preferences.editor.auto_pair.into());
+        let quote_pairs = std::sync::Arc::new((!preferences.editor.text_checking.quotes).into());
         apply_markdown_style(&house, &preferences);
         let find_editor = cx.new(|cx| {
             let mut editor = EditorView::single_line(cx)
@@ -422,7 +455,8 @@ impl WorkspaceView {
             preferences,
             house,
             path,
-            settings_path,
+            settings,
+            state_directory,
             embedded,
             file_access: Default::default(),
             platform,
@@ -443,6 +477,7 @@ impl WorkspaceView {
             _persistence_wake: None,
             feedback,
             settings_errors: Default::default(),
+            settings_failure: None,
             #[cfg(feature = "unstable-standalone")]
             launch_at_login: None,
             #[cfg(feature = "unstable-standalone")]
@@ -719,18 +754,72 @@ impl WorkspaceView {
             return;
         }
         self.sync_documents(cx);
+        self.write_settings();
         let revision = self.save.barrier();
         let Some(persistence) = &self.notes.persistence else {
             return;
         };
-        if let Err(error) = persistence.save(
-            revision,
-            self.notes.library.clone(),
-            self.preferences.clone(),
-        ) {
+        if let Err(error) = persistence.save(revision, self.notes.library.clone()) {
             self.save.apply_completion(revision, false);
             self.feedback.set_error(error);
             cx.notify();
+        }
+    }
+    /// Keep an update that is ready to install for later, and say why.
+    fn pause_update(
+        &mut self,
+        continuation: crate::updater::RelaunchContinuation,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.updater.postpone(continuation);
+        self.show(window, cx);
+        self.feedback.queue(Message::new("notice.update-paused"));
+    }
+    /// Carry the preferences to the settings file, which writes them when they
+    /// differ from what it holds.
+    pub(in crate::app) fn write_settings(&mut self) {
+        if let Some(file) = &mut self.settings {
+            let preferences = &self.preferences;
+            file.update(|settings| settings.preferences.clone_from(preferences));
+        }
+    }
+    /// Run `done` once the settings file holds what the view has asked of it, or
+    /// has said why it does not. A host's workspace has no file to wait for.
+    pub(in crate::app) fn settle_settings(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        done: impl FnOnce(&mut Self, Result<(), StoreError>, &mut Window, &mut Context<Self>) + 'static,
+    ) {
+        self.write_settings();
+        match &self.settings {
+            Some(file) => {
+                let settled = file.settled();
+                self.run_io(settled, window, cx, done);
+            }
+            None => done(self, Ok(()), window, cx),
+        }
+    }
+    /// Show a settings write that failed, and take the banner down again once a
+    /// later write works.
+    fn report_settings_writes(&mut self, cx: &mut Context<Self>) {
+        match self.settings.as_mut().and_then(SettingsFile::poll) {
+            Some(Err(error)) => {
+                let error = Message::from(error);
+                self.feedback.set_error(error.clone());
+                self.settings_failure = Some(error);
+                cx.notify();
+            }
+            Some(Ok(())) => {
+                // Another failure may have taken the banner since.
+                if self.feedback.error() == self.settings_failure.as_ref() {
+                    self.feedback.clear_error();
+                }
+                self.settings_failure = None;
+                cx.notify();
+            }
+            None => {}
         }
     }
     fn apply_saved(&mut self, saved: Saved, cx: &mut Context<Self>) {
@@ -758,6 +847,9 @@ impl WorkspaceView {
         self.update_paths(saved.paths, cx);
         if completion == SaveCompletion::Current {
             self.trashed = saved.trashed;
+            if let Some(file) = &mut self.settings {
+                file.update(|settings| settings.open_files = saved.open_files);
+            }
         }
         if !saved.conflicts.is_empty() && completion == SaveCompletion::Current {
             // Storage won mid-save: toast and refresh so the editor adopts its content.
@@ -909,7 +1001,7 @@ impl WorkspaceView {
             .unwrap_or_default();
         for event in events {
             match event {
-                Event::Saved(saved) => self.apply_saved(saved, cx),
+                Event::Saved(saved) => self.apply_saved(*saved, cx),
                 Event::External(mut changes) => {
                     changes.retain(|change| {
                         self.notes
@@ -929,11 +1021,7 @@ impl WorkspaceView {
             self.sync_documents(cx);
             if let Some(persistence) = &self.notes.persistence {
                 let revision = self.save.barrier();
-                let future = persistence.flush_async(
-                    revision,
-                    self.notes.library.clone(),
-                    self.preferences.clone(),
-                );
+                let future = persistence.flush_async(revision, self.notes.library.clone());
                 self.run_io(future, window, cx, move |this, result, window, cx| {
                     let success = match result {
                         Ok(saved) => {
@@ -946,15 +1034,23 @@ impl WorkspaceView {
                             false
                         }
                     };
-                    if success {
-                        cx.defer(move |_| {
-                            crate::updater::resume(continuation);
-                        });
-                    } else {
-                        this.updater.postpone(continuation);
-                        this.show(window, cx);
-                        this.feedback.queue(Message::new("notice.update-paused"));
+                    if !success {
+                        this.pause_update(continuation, window, cx);
+                        return;
                     }
+                    this.settle_settings(
+                        window,
+                        cx,
+                        move |this, settled, window, cx| match settled {
+                            Ok(()) => cx.defer(move |_| {
+                                crate::updater::resume(continuation);
+                            }),
+                            Err(error) => {
+                                this.feedback.set_error(error);
+                                this.pause_update(continuation, window, cx);
+                            }
+                        },
+                    );
                 });
             } else {
                 self.updater.postpone(continuation);
@@ -962,15 +1058,15 @@ impl WorkspaceView {
         }
         if !self.is_reloading()
             && let Some(revision) = self.save.take_due(Instant::now())
-            && let Some(p) = &self.notes.persistence
-            && let Err(e) = p.save(
-                revision,
-                self.notes.library.clone(),
-                self.preferences.clone(),
-            )
         {
-            self.feedback.set_error(e);
+            self.write_settings();
+            if let Some(p) = &self.notes.persistence
+                && let Err(e) = p.save(revision, self.notes.library.clone())
+            {
+                self.feedback.set_error(e);
+            }
         }
+        self.report_settings_writes(cx);
         if self.feedback.tick() {
             cx.notify();
         }
@@ -1081,18 +1177,18 @@ impl WorkspaceView {
             return;
         }
         match self.preferences.summon {
-            crate::storage::Summon::LastNote => {}
+            crate::settings::Summon::LastNote => {}
             // Brought back from hiding, the note can be a fresh page — but one still
             // blank and not yet a file already is, and a second would only pile up
             // empty notes. A blank note that is a file, such as today's daily note
             // made from no template, is somewhere else's page to write in.
-            crate::storage::Summon::NewNote => {
+            crate::settings::Summon::NewNote => {
                 let active = self.notes.library.active_note();
                 if !doc::is_blank(&active.document) || active.path.is_some() {
                     self.new_note(window, cx);
                 }
             }
-            crate::storage::Summon::DailyNote => {
+            crate::settings::Summon::DailyNote => {
                 self.open_daily_note(daily_notes::today(), window, cx)
             }
         }
@@ -1117,7 +1213,10 @@ impl WorkspaceView {
         }
         cx.stop_propagation();
         editor.update(cx, |e, cx| {
-            e.run_command(&block.command_with_markers(self.preferences.markers()), cx)
+            e.run_command(
+                &block.command_with_markers(self.preferences.editor.markers()),
+                cx,
+            )
         });
     }
     /// Open the tracker's bug form with this copy's environment filled in.
@@ -1209,7 +1308,7 @@ impl WorkspaceView {
             cx.notify();
         } else if self.toolbar.dismiss() {
             cx.notify();
-        } else if self.preferences.vim_mode {
+        } else if self.preferences.editor.vim_mode {
             // In vim Escape is how every command is left, and pressed once too often
             // it would put the note away mid-thought. vim itself answers a stray
             // Escape by staying put; the way out is `:q`.
@@ -1422,7 +1521,7 @@ impl WorkspaceView {
                 this.delete_note(window, cx);
             }
         };
-        if !self.preferences.confirm_delete {
+        if !self.preferences.editor.confirm_delete {
             trash(self, window, cx);
             return;
         }
@@ -1551,7 +1650,7 @@ impl WorkspaceView {
         cx.notify();
     }
     fn apply_theme(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.dark = self.preferences.dark_mode.unwrap_or(matches!(
+        self.dark = self.preferences.editor.dark_mode.unwrap_or(matches!(
             window.appearance(),
             WindowAppearance::Dark | WindowAppearance::VibrantDark
         ));
@@ -1649,7 +1748,7 @@ impl WorkspaceView {
     #[cfg_attr(coverage_nightly, coverage(off))]
     pub(crate) fn test_set_preference(
         &mut self,
-        pref: crate::storage::Pref,
+        pref: crate::settings::Pref,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -1657,7 +1756,7 @@ impl WorkspaceView {
     }
     #[cfg(test)]
     #[cfg_attr(coverage_nightly, coverage(off))]
-    pub(crate) fn test_preferences(&self) -> crate::storage::Preferences {
+    pub(crate) fn test_preferences(&self) -> crate::settings::Preferences {
         self.preferences.clone()
     }
     #[cfg(test)]
@@ -1704,20 +1803,22 @@ impl WorkspaceView {
     /// paragraph spacing the preferences ask for.
     fn editor_style(&self) -> EditorStyle {
         let preferences = &self.preferences;
-        let mut style = scaled(notes_style(self.dark), preferences.text_size);
+        let mut style = scaled(notes_style(self.dark), preferences.editor.text_size);
         style.table_toolbar_room = ui::table::TABLE_TOOLBAR_ROOM;
-        style.font_family = preferences.font.family().into();
-        style.line_height_ratio = preferences.line_height.ratio();
-        style.paragraph_gap =
-            px((f32::from(style.paragraph_gap) * preferences.paragraph_spacing.factor()).round());
+        style.font_family = preferences.editor.font.family().into();
+        style.line_height_ratio = preferences.editor.line_height.ratio();
+        style.paragraph_gap = px((f32::from(style.paragraph_gap)
+            * preferences.editor.paragraph_spacing.factor())
+        .round());
         // The lines of one list never stand further apart than the blocks around it.
         if style.list_gap > style.paragraph_gap {
             style.list_gap = style.paragraph_gap;
         }
         style.max_line_width = preferences
+            .editor
             .line_width
             .ems()
-            .map(|ems| px((ems * preferences.text_size).round()));
+            .map(|ems| px((ems * preferences.editor.text_size).round()));
         if self.find_open {
             // The bar floats under the toolbar, so the first line starts clear
             // of it the way it starts clear of the toolbar.
@@ -1859,23 +1960,14 @@ impl WorkspaceView {
     fn load_folder(&mut self, directory: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
         self.io.opening += 1;
         let opening = self.io.opening;
-        let settings_path = self.settings_path.clone();
+        // Only a workspace over a folder has a folder to change.
+        let Some(state) = self.state_directory.clone() else {
+            return;
+        };
         let house = self.house.clone();
-        let embedded = self.embedded;
         let task = cx.background_executor().spawn(async move {
             let directory = crate::storage::ensure_notes_folder(&directory)?;
-            if embedded {
-                let state = settings_path
-                    .parent()
-                    .unwrap_or(std::path::Path::new("."))
-                    .to_owned();
-                let (store, library) = Store::open_library(directory.clone(), state)?;
-                return Ok((directory, Self::start_persistence(store, house), library));
-            }
-            let mut settings = crate::storage::Settings::read(&settings_path)?;
-            settings.notes_folder = Some(directory.clone());
-            let (mut store, library) = Store::open(directory.clone(), settings_path, settings)?;
-            store.update_settings(|settings| settings.notes_folder = Some(directory.clone()))?;
+            let (store, library) = Store::open(directory.clone(), &state)?;
             let persistence = Self::start_persistence(store, house);
             Ok((directory, persistence, library))
         });
@@ -1889,6 +1981,9 @@ impl WorkspaceView {
                     if this.save.is_dirty() && this.notes.persistence.is_some() {
                         this.open_folder(directory, window, cx);
                         return;
+                    }
+                    if let Some(file) = &mut this.settings {
+                        file.update(|settings| settings.notes_folder = Some(directory.clone()));
                     }
                     this.path = Some(directory);
                     this.notes.persistence = Some(persistence);
@@ -1929,7 +2024,7 @@ impl WorkspaceView {
         let rendering = persistence.snapshot_async(
             snapshot,
             self.notes.library.generation(),
-            self.preferences.auto_number_equations,
+            self.preferences.editor.auto_number_equations,
         );
         let directory = self.path.clone().unwrap_or_default();
         let prompt = cx.prompt_for_new_path(&directory, Some(&filename));
@@ -2480,11 +2575,11 @@ impl WorkspaceView {
             .unwrap_or_default();
         let policy = self.notes.library.workspace.attachments.clone();
         let naming = self.notes.library.workspace.image_name;
-        let journal = self
-            .settings_path
-            .parent()
-            .unwrap_or(std::path::Path::new("."))
-            .join("image-imports");
+        // A note in a file belongs to a folder, and a folder keeps its state here.
+        let Some(state) = &self.state_directory else {
+            return;
+        };
+        let journal = state.join("image-imports");
         cx.spawn_in(window, async move |this, cx| {
             // Ordinary imports follow the current caret in the originating note.
             // A menu request additionally retains its exact editor and selection.
@@ -2871,7 +2966,7 @@ const MINIMUM_HEIGHT: Pixels = px(220.);
 /// cannot be had does not stop the rest.
 fn apply_platform_preferences(
     platform: &mut Platform,
-    preferences: &crate::storage::Preferences,
+    preferences: &crate::settings::Preferences,
     window: &Window,
 ) -> Result<(), Message> {
     let on_top = platform.set_always_on_top(window, preferences.always_on_top);
@@ -2893,12 +2988,12 @@ fn apply_platform_preferences(
 /// formatting command of this application was built over and reads as it writes.
 fn apply_markdown_style(
     house: &markraft_commonmark::HouseStyleHandle,
-    preferences: &crate::storage::Preferences,
+    preferences: &crate::settings::Preferences,
 ) {
     house.set(markraft_commonmark::HouseStyle {
-        emphasis: preferences.emphasis_marker.char(),
-        ordered_delimiter: preferences.ordered_delimiter.char(),
-        hard_break: preferences.hard_break.markdown(),
+        emphasis: preferences.editor.emphasis_marker.char(),
+        ordered_delimiter: preferences.editor.ordered_delimiter.char(),
+        hard_break: preferences.editor.hard_break.markdown(),
     });
 }
 

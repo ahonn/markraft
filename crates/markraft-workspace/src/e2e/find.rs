@@ -96,7 +96,7 @@ fn assert_cursor(h: &mut super::harness::Harness<'_>, position: usize) {
 #[gpui::test]
 fn vim_find_confirms_the_preview_and_steps_from_the_current_caret(cx: &mut TestAppContext) {
     let mut h = open_with(cx, &[("n.md", "one two one two one\n")], |p| {
-        p.vim_mode = true
+        p.editor.vim_mode = true
     });
     h.keys("g g /");
     for (character, preview) in [("o", 7), ("n", 9), ("e", 9)] {
@@ -125,7 +125,7 @@ fn vim_find_confirms_the_preview_and_steps_from_the_current_caret(cx: &mut TestA
 #[gpui::test]
 fn vim_find_edits_at_the_hit_start_and_recomputes_matches(cx: &mut TestAppContext) {
     let mut h = open_with(cx, &[("n.md", "one two one two one\n")], |p| {
-        p.vim_mode = true
+        p.editor.vim_mode = true
     });
     h.keys("g g /");
     h.type_text("one");
@@ -147,7 +147,7 @@ fn vim_find_edits_at_the_hit_start_and_recomputes_matches(cx: &mut TestAppContex
 #[gpui::test]
 fn vim_find_escape_restores_the_caret_and_previous_query(cx: &mut TestAppContext) {
     let mut h = open_with(cx, &[("n.md", "one two one two one\n")], |p| {
-        p.vim_mode = true
+        p.editor.vim_mode = true
     });
     h.keys("g g /");
     h.type_text("one");
@@ -166,7 +166,7 @@ fn vim_find_escape_restores_the_caret_and_previous_query(cx: &mut TestAppContext
 #[gpui::test]
 fn vim_find_handles_unicode_and_missing_queries_without_losing_note_focus(cx: &mut TestAppContext) {
     let mut h = open_with(cx, &[("n.md", "你好 🙂 你好 🙂\n")], |p| {
-        p.vim_mode = true
+        p.editor.vim_mode = true
     });
     h.keys("g g n N");
     assert_cursor(&mut h, 1);
@@ -202,7 +202,7 @@ fn vim_find_cancels_a_preview_when_changing_notes(cx: &mut TestAppContext) {
     let mut h = open_with(
         cx,
         &[("a.md", "one two one\n"), ("b.md", "one four one\n")],
-        |p| p.vim_mode = true,
+        |p| p.editor.vim_mode = true,
     );
     h.browse_to("a");
     h.keys("g g /");
@@ -225,7 +225,9 @@ fn vim_find_cancels_a_preview_when_changing_notes(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn vim_find_bindings_only_apply_in_idle_normal_mode(cx: &mut TestAppContext) {
-    let mut h = open_with(cx, &[("n.md", "one two one\n")], |p| p.vim_mode = true);
+    let mut h = open_with(cx, &[("n.md", "one two one\n")], |p| {
+        p.editor.vim_mode = true
+    });
     for (enter, enabled) in [
         ("", true),
         ("i", false),
@@ -265,7 +267,7 @@ fn vim_find_bindings_only_apply_in_idle_normal_mode(cx: &mut TestAppContext) {
 #[gpui::test]
 fn vim_find_document_replacement_ends_the_preview_and_returns_focus(cx: &mut TestAppContext) {
     let mut h = open_with(cx, &[("n.md", "one two one two one\n")], |p| {
-        p.vim_mode = true
+        p.editor.vim_mode = true
     });
     h.select(9, 9);
     h.keys("/");
@@ -283,7 +285,7 @@ fn vim_find_document_replacement_ends_the_preview_and_returns_focus(cx: &mut Tes
 #[gpui::test]
 fn vim_find_external_reload_ends_the_old_session_preview(cx: &mut TestAppContext) {
     let mut h = open_with(cx, &[("n.md", "one two one two one\n")], |p| {
-        p.vim_mode = true
+        p.editor.vim_mode = true
     });
     let note_id = h.active_note().id;
     let old_editor = h.app.update(h.cx, |app, _| app.test_editor());
@@ -308,11 +310,13 @@ fn vim_find_external_reload_ends_the_old_session_preview(cx: &mut TestAppContext
 
 #[gpui::test]
 fn vim_find_turning_vim_off_restores_the_caret_and_returns_focus(cx: &mut TestAppContext) {
-    let mut h = open_with(cx, &[("n.md", "one two one\n")], |p| p.vim_mode = true);
+    let mut h = open_with(cx, &[("n.md", "one two one\n")], |p| {
+        p.editor.vim_mode = true
+    });
     h.keys("g g /");
     h.type_text("one");
     assert_cursor(&mut h, 9);
-    h.set_preference(crate::storage::Pref::VimMode(false));
+    h.set_preference(crate::settings::Pref::VimMode(false));
     assert_cursor(&mut h, 1);
     h.type_text("X");
     assert_eq!(h.markdown(), "Xone two one");
@@ -322,7 +326,9 @@ fn vim_find_turning_vim_off_restores_the_caret_and_returns_focus(cx: &mut TestAp
 // one Escape, and cancelling the surrounding search takes another.
 #[gpui::test]
 fn vim_find_composition_keeps_return_and_escape_in_the_input(cx: &mut TestAppContext) {
-    let mut h = open_with(cx, &[("n.md", "one 你好 one\n")], |p| p.vim_mode = true);
+    let mut h = open_with(cx, &[("n.md", "one 你好 one\n")], |p| {
+        p.editor.vim_mode = true
+    });
     h.keys("g g /");
     h.type_text("one");
     h.keys("enter g g /");

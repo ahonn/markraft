@@ -3,7 +3,7 @@ use gpui::{MouseButton, MouseDownEvent, MouseUpEvent, TestAppContext};
 
 #[gpui::test]
 fn hidden_count_keeps_its_mode_and_toolbar_controls_in_a_narrow_window(cx: &mut TestAppContext) {
-    use crate::storage::Pref;
+    use crate::settings::Pref;
     use gpui::{px, size};
 
     let mut h = open_with(cx, &[("count.md", "First word\n\nLast word")], |_| {});
@@ -40,15 +40,15 @@ fn hidden_count_keeps_its_mode_and_toolbar_controls_in_a_narrow_window(cx: &mut 
 
 #[gpui::test]
 fn hidden_count_preference_survives_saving_and_reopening(cx: &mut TestAppContext) {
-    use crate::storage::Pref;
+    use crate::settings::Pref;
 
     let saved = {
         let mut h = open_with(cx, &[("count.md", "A note")], |_| {});
         h.set_preference(Pref::ShowWordCount(false));
         let saved = h
-            .saved_preferences(|p| !p.show_word_count)
+            .saved_preferences(|p| !p.editor.show_word_count)
             .expect("saved preferences");
-        assert!(!saved.show_word_count);
+        assert!(!saved.editor.show_word_count);
         saved
     };
     let h = open_with(cx, &[("count.md", "A note")], |p| *p = saved);

@@ -7,7 +7,7 @@ use markraft_core::Node;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{HashMap, HashSet},
-    env, fs, io,
+    env, fs,
     ops::Range,
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
@@ -144,55 +144,31 @@ pub fn notes_folder_matches(settings: Option<&Path>, folder: &Path) -> bool {
 
 const LIBRARY_VERSION: u32 = 2;
 
-/// Settings coordinates are local to the display identified by its stable UUID.
-/// The last height avoids moving a short page upward before it is measured again.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct SettingsWindowPlacement {
-    pub origin: [f32; 2],
-    pub height: f32,
-    pub display_uuid: Option<String>,
-}
-
-impl SettingsWindowPlacement {
-    pub fn is_valid(&self) -> bool {
-        self.origin.iter().all(|value| value.is_finite())
-            && self.height.is_finite()
-            && self.height > 0.
-    }
-}
-
+/// The preferences of a workspace in a host's window: how notes read, how
+/// Markdown is written and what the editor does as the person types. The host
+/// sets them, and keeps them when the workspace reports a change. What belongs to
+/// the standalone application's own window, such as its shortcuts and its place
+/// on the screen, is not here.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 #[non_exhaustive]
-pub struct Preferences {
+pub struct EditorPreferences {
     pub text_checking: TextCheckingPreferences,
     /// Requested display language; old settings continue to follow the system.
     pub language: LanguagePreference,
     pub dark_mode: Option<bool>,
-    pub auto_height: bool,
     pub show_word_count: bool,
-    pub hotkey: String,
-    pub window_bounds: Option<[f32; 4]>,
-    pub settings_window: Option<SettingsWindowPlacement>,
-    /// Modal editing in the note editors. Settings files written before it existed
+    /// Modal editing in the note editors. Settings written before it existed
     /// deserialize to `false`.
     pub vim_mode: bool,
-    /// Whether notes fetch the remote images they show. Settings files written
-    /// before it existed deserialize to the default, on.
+    /// Whether notes fetch the remote images they show. Settings written before
+    /// it existed deserialize to the default, on.
     pub remote_images: bool,
     /// Whether an animated image plays while the pointer rests on it. Settings
-    /// files written before it existed deserialize to the default, on.
+    /// written before it existed deserialize to the default, on.
     pub animate_images: bool,
     /// The note's body text size in points; headings and spacing scale with it.
     pub text_size: f32,
-    /// Hide the note when another app becomes active, for quick capture.
-    pub hide_on_deactivate: bool,
-    /// Keep the note above other apps' windows.
-    pub always_on_top: bool,
-    /// The global shortcut that opens a new note. Empty turns it off.
-    pub new_note_hotkey: String,
-    /// The global shortcut that opens today's daily note. Empty turns it off.
-    pub daily_note_hotkey: String,
     /// Whether the emoji menu and `:name:` write the emoji character rather than its
     /// shortcode. Off by default: shortcodes are written.
     pub emoji_characters: bool,
@@ -206,8 +182,8 @@ pub struct Preferences {
     /// The typeface of the note's prose; code keeps its monospaced one.
     pub font: EditorFont,
     pub line_height: LineHeight,
-    /// The space between blocks. Settings files written before it existed
-    /// deserialize to the default, Normal.
+    /// The space between blocks. Settings written before it existed deserialize
+    /// to the default, Normal.
     pub paragraph_spacing: ParagraphSpacing,
     /// The marker a list made from the toolbar or the `/` menu is written with. One
     /// typed at the start of a line keeps the marker typed.
@@ -216,218 +192,58 @@ pub struct Preferences {
     pub code_fence: CodeFence,
     /// The delimiter ⌘I and ⌘B write: `*` or `_`, doubled for strong.
     pub emphasis_marker: EmphasisMarker,
-    /// The Settings page last shown, which the window opens on next time.
-    pub settings_page: String,
-    /// What the note shows when the shortcut or the menu bar brings it back.
-    pub summon: Summon,
     /// How wide a line of the note may run before it wraps.
     pub line_width: LineWidth,
     /// Typing an opening bracket or quote writes its closing one too.
     pub auto_pair: bool,
     /// Moving a note to the Trash asks first.
     pub confirm_delete: bool,
-    /// The note window is on every Space rather than the one it was opened on.
-    pub all_spaces: bool,
-    /// The note comes up on the display the pointer is on.
-    pub follow_pointer: bool,
-    /// Whether the application shows its icon in the menu bar. Hidden, opening the
-    /// application again shows the note. Settings files written before it existed
-    /// deserialize to the default, shown.
-    pub menu_bar_icon: bool,
     /// The delimiter a numbered list made from the toolbar or the `/` menu takes.
     pub ordered_delimiter: OrderedDelimiter,
     /// How a line break inside a paragraph is written.
     pub hard_break: HardBreakStyle,
 }
-
-/// The preferences of a workspace in a host's window: how notes read, how
-/// Markdown is written and what the editor does as the person types. The host
-/// sets them, and keeps them when the workspace reports a change. What belongs to
-/// the standalone application's own window, such as its shortcuts and its place
-/// on the screen, is not here. Each field is documented on [`Preferences`].
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-#[non_exhaustive]
-pub struct EditorPreferences {
-    pub text_checking: TextCheckingPreferences,
-    pub language: LanguagePreference,
-    pub dark_mode: Option<bool>,
-    pub show_word_count: bool,
-    pub vim_mode: bool,
-    pub remote_images: bool,
-    pub animate_images: bool,
-    pub text_size: f32,
-    pub emoji_characters: bool,
-    pub tab_key: TabKey,
-    pub markdown_shortcuts: bool,
-    pub auto_number_equations: bool,
-    pub font: EditorFont,
-    pub line_height: LineHeight,
-    pub paragraph_spacing: ParagraphSpacing,
-    pub bullet_marker: BulletMarker,
-    pub code_fence: CodeFence,
-    pub emphasis_marker: EmphasisMarker,
-    pub line_width: LineWidth,
-    pub auto_pair: bool,
-    pub confirm_delete: bool,
-    pub ordered_delimiter: OrderedDelimiter,
-    pub hard_break: HardBreakStyle,
-}
 impl Default for EditorPreferences {
     fn default() -> Self {
-        Preferences::default().editor()
-    }
-}
-impl Preferences {
-    /// The part of these preferences that a host sets and keeps.
-    pub fn editor(&self) -> EditorPreferences {
-        // Every field is named: a new preference has to be placed on one side.
-        let Self {
-            text_checking,
-            language,
-            dark_mode,
-            auto_height: _,
-            show_word_count,
-            hotkey: _,
-            window_bounds: _,
-            settings_window: _,
-            vim_mode,
-            remote_images,
-            animate_images,
-            text_size,
-            hide_on_deactivate: _,
-            always_on_top: _,
-            new_note_hotkey: _,
-            daily_note_hotkey: _,
-            emoji_characters,
-            tab_key,
-            markdown_shortcuts,
-            auto_number_equations,
-            font,
-            line_height,
-            paragraph_spacing,
-            bullet_marker,
-            code_fence,
-            emphasis_marker,
-            settings_page: _,
-            summon: _,
-            line_width,
-            auto_pair,
-            confirm_delete,
-            all_spaces: _,
-            follow_pointer: _,
-            menu_bar_icon: _,
-            ordered_delimiter,
-            hard_break,
-        } = self.clone();
-        EditorPreferences {
-            text_checking,
-            language,
-            dark_mode,
-            show_word_count,
-            vim_mode,
-            remote_images,
-            animate_images,
-            text_size,
-            emoji_characters,
-            tab_key,
-            markdown_shortcuts,
-            auto_number_equations,
-            font,
-            line_height,
-            paragraph_spacing,
-            bullet_marker,
-            code_fence,
-            emphasis_marker,
-            line_width,
-            auto_pair,
-            confirm_delete,
-            ordered_delimiter,
-            hard_break,
-        }
-    }
-
-    /// Preferences for a workspace in a host's window. Everything that drives the
-    /// standalone application's own window is off: its shortcuts, its place and
-    /// size, and how it comes and goes.
-    pub fn embedded(editor: EditorPreferences) -> Self {
-        let EditorPreferences {
-            text_checking,
-            language,
-            dark_mode,
-            show_word_count,
-            vim_mode,
-            remote_images,
-            animate_images,
-            text_size,
-            emoji_characters,
-            tab_key,
-            markdown_shortcuts,
-            auto_number_equations,
-            font,
-            line_height,
-            paragraph_spacing,
-            bullet_marker,
-            code_fence,
-            emphasis_marker,
-            line_width,
-            auto_pair,
-            confirm_delete,
-            ordered_delimiter,
-            hard_break,
-        } = editor;
         Self {
-            text_checking,
-            language,
-            dark_mode,
-            auto_height: false,
-            show_word_count,
-            hotkey: String::new(),
-            window_bounds: None,
-            settings_window: None,
-            vim_mode,
-            remote_images,
-            animate_images,
-            text_size,
-            hide_on_deactivate: false,
-            always_on_top: false,
-            new_note_hotkey: String::new(),
-            daily_note_hotkey: String::new(),
-            emoji_characters,
-            tab_key,
-            markdown_shortcuts,
-            auto_number_equations,
-            font,
-            line_height,
-            paragraph_spacing,
-            bullet_marker,
-            code_fence,
-            emphasis_marker,
-            settings_page: String::new(),
-            summon: Summon::default(),
-            line_width,
-            auto_pair,
-            confirm_delete,
-            all_spaces: false,
-            follow_pointer: false,
-            menu_bar_icon: true,
-            ordered_delimiter,
-            hard_break,
+            text_checking: TextCheckingPreferences::default(),
+            language: LanguagePreference::default(),
+            dark_mode: None,
+            show_word_count: true,
+            vim_mode: false,
+            remote_images: true,
+            animate_images: true,
+            text_size: Self::DEFAULT_TEXT_SIZE,
+            emoji_characters: false,
+            tab_key: TabKey::default(),
+            markdown_shortcuts: true,
+            auto_number_equations: false,
+            font: EditorFont::default(),
+            line_height: LineHeight::default(),
+            paragraph_spacing: ParagraphSpacing::default(),
+            bullet_marker: BulletMarker::default(),
+            code_fence: CodeFence::default(),
+            emphasis_marker: EmphasisMarker::default(),
+            line_width: LineWidth::default(),
+            auto_pair: true,
+            confirm_delete: true,
+            ordered_delimiter: OrderedDelimiter::default(),
+            hard_break: HardBreakStyle::default(),
         }
     }
 }
+impl EditorPreferences {
+    pub const DEFAULT_TEXT_SIZE: f32 = 14.;
+    pub const TEXT_SIZES: std::ops::RangeInclusive<f32> = 11.0..=24.0;
 
-// The variant names are what the settings file stores, so they keep their shape.
-#[allow(clippy::enum_variant_names)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Summon {
-    /// The note that was showing.
-    #[default]
-    LastNote,
-    /// A new note, unless the one showing is still empty.
-    NewNote,
-    /// Today's daily note, made if it does not exist yet.
-    DailyNote,
+    /// The markers that new lists and code blocks are written with.
+    pub fn markers(&self) -> crate::doc::Markers {
+        crate::doc::Markers {
+            bullet: self.bullet_marker.char(),
+            ordered: self.ordered_delimiter.char(),
+            fence: self.code_fence.char(),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -629,174 +445,6 @@ impl EmphasisMarker {
         match self {
             EmphasisMarker::Star => '*',
             EmphasisMarker::Underscore => '_',
-        }
-    }
-}
-
-impl Preferences {
-    /// Formatting command preferences scoped to this workspace.
-    pub fn markers(&self) -> crate::doc::Markers {
-        crate::doc::Markers {
-            bullet: self.bullet_marker.char(),
-            ordered: self.ordered_delimiter.char(),
-            fence: self.code_fence.char(),
-        }
-    }
-
-    pub const DEFAULT_TEXT_SIZE: f32 = 14.;
-    pub const TEXT_SIZES: std::ops::RangeInclusive<f32> = 11.0..=24.0;
-
-    /// Whether these preferences can be written as they stand: a remembered
-    /// window size that is not a size refuses the save, since it would refuse
-    /// the next launch.
-    pub fn validate(&self) -> Result<(), StoreError> {
-        if self.window_bounds.is_some_and(|bounds| {
-            bounds.iter().any(|value| !value.is_finite()) || bounds[2] <= 0.0 || bounds[3] <= 0.0
-        }) {
-            return Err(Message::new("error.invalid-bounds").into());
-        }
-        if self
-            .settings_window
-            .as_ref()
-            .is_some_and(|saved| !saved.is_valid())
-        {
-            return Err(Message::new("error.invalid-bounds").into());
-        }
-        Ok(())
-    }
-}
-
-impl Default for Preferences {
-    fn default() -> Self {
-        Self {
-            language: LanguagePreference::default(),
-            text_checking: TextCheckingPreferences::default(),
-            dark_mode: None,
-            auto_height: true,
-            show_word_count: true,
-            hotkey: "Alt+N".into(),
-            window_bounds: None,
-            settings_window: None,
-            vim_mode: false,
-            remote_images: true,
-            animate_images: true,
-            text_size: Self::DEFAULT_TEXT_SIZE,
-            hide_on_deactivate: false,
-            always_on_top: true,
-            new_note_hotkey: String::new(),
-            daily_note_hotkey: String::new(),
-            emoji_characters: false,
-            tab_key: TabKey::default(),
-            markdown_shortcuts: true,
-            auto_number_equations: false,
-            font: EditorFont::default(),
-            line_height: LineHeight::default(),
-            paragraph_spacing: ParagraphSpacing::default(),
-            bullet_marker: BulletMarker::default(),
-            code_fence: CodeFence::default(),
-            emphasis_marker: EmphasisMarker::default(),
-            settings_page: String::new(),
-            summon: Summon::default(),
-            line_width: LineWidth::default(),
-            auto_pair: true,
-            confirm_delete: true,
-            all_spaces: false,
-            follow_pointer: false,
-            menu_bar_icon: true,
-            ordered_delimiter: OrderedDelimiter::default(),
-            hard_break: HardBreakStyle::default(),
-        }
-    }
-}
-
-/// One preference as the settings window sets it: the vocabulary the window
-/// speaks, with [`Pref::apply`] the one place each word meets its field. The
-/// window's bounds are the window's to remember, not the settings window's to
-/// set, so they have no word here.
-#[derive(Clone, Debug, PartialEq)]
-pub enum Pref {
-    TextChecking(TextCheckingPreferences),
-    Language(LanguagePreference),
-    Theme(Option<bool>),
-    AutoHeight(bool),
-    ShowWordCount(bool),
-    VimMode(bool),
-    EmojiCharacters(bool),
-    RemoteImages(bool),
-    AnimateImages(bool),
-    /// The global shortcut that shows the note. Empty turns it off.
-    Hotkey(String),
-    /// The global shortcut that opens a new note. Empty turns it off.
-    NewNoteHotkey(String),
-    /// The global shortcut that opens today's daily note. Empty turns it off.
-    DailyNoteHotkey(String),
-    /// Rounded and kept within [`Preferences::TEXT_SIZES`].
-    TextSize(f32),
-    HideOnDeactivate(bool),
-    AlwaysOnTop(bool),
-    TabKey(TabKey),
-    MarkdownShortcuts(bool),
-    AutoNumberEquations(bool),
-    Font(EditorFont),
-    LineHeight(LineHeight),
-    ParagraphSpacing(ParagraphSpacing),
-    Bullet(BulletMarker),
-    Fence(CodeFence),
-    Emphasis(EmphasisMarker),
-    Summon(Summon),
-    LineWidth(LineWidth),
-    AutoPair(bool),
-    ConfirmDelete(bool),
-    AllSpaces(bool),
-    FollowPointer(bool),
-    MenuBarIcon(bool),
-    OrderedDelimiter(OrderedDelimiter),
-    HardBreak(HardBreakStyle),
-    /// The settings page on screen, remembered for the next time the window opens.
-    SettingsPage(String),
-}
-
-impl Pref {
-    /// Write this setting into `preferences`.
-    pub fn apply(self, preferences: &mut Preferences) {
-        match self {
-            Pref::TextChecking(settings) => preferences.text_checking = settings,
-            Pref::Language(language) => preferences.language = language,
-            Pref::Theme(mode) => preferences.dark_mode = mode,
-            Pref::AutoHeight(on) => preferences.auto_height = on,
-            Pref::ShowWordCount(on) => preferences.show_word_count = on,
-            Pref::VimMode(on) => preferences.vim_mode = on,
-            Pref::EmojiCharacters(on) => preferences.emoji_characters = on,
-            Pref::RemoteImages(on) => preferences.remote_images = on,
-            Pref::AnimateImages(on) => preferences.animate_images = on,
-            Pref::Hotkey(shortcut) => preferences.hotkey = shortcut,
-            Pref::NewNoteHotkey(shortcut) => preferences.new_note_hotkey = shortcut,
-            Pref::DailyNoteHotkey(shortcut) => preferences.daily_note_hotkey = shortcut,
-            Pref::TextSize(size) => {
-                let range = Preferences::TEXT_SIZES;
-                preferences.text_size = size.round().clamp(*range.start(), *range.end());
-            }
-            Pref::HideOnDeactivate(on) => preferences.hide_on_deactivate = on,
-            Pref::AlwaysOnTop(on) => preferences.always_on_top = on,
-            Pref::TabKey(key) => preferences.tab_key = key,
-            Pref::MarkdownShortcuts(on) => preferences.markdown_shortcuts = on,
-            Pref::AutoNumberEquations(on) => preferences.auto_number_equations = on,
-            Pref::Font(font) => preferences.font = font,
-            Pref::LineHeight(height) => preferences.line_height = height,
-            Pref::ParagraphSpacing(spacing) => preferences.paragraph_spacing = spacing,
-            Pref::Bullet(marker) => preferences.bullet_marker = marker,
-            Pref::Fence(fence) => preferences.code_fence = fence,
-            Pref::Emphasis(marker) => preferences.emphasis_marker = marker,
-            Pref::Summon(summon) => preferences.summon = summon,
-            Pref::LineWidth(width) => preferences.line_width = width,
-            Pref::AutoPair(on) => preferences.auto_pair = on,
-            Pref::ConfirmDelete(on) => preferences.confirm_delete = on,
-            Pref::AllSpaces(on) => preferences.all_spaces = on,
-            Pref::FollowPointer(on) => preferences.follow_pointer = on,
-            Pref::MenuBarIcon(on) => preferences.menu_bar_icon = on,
-            Pref::OrderedDelimiter(delimiter) => preferences.ordered_delimiter = delimiter,
-            Pref::HardBreak(style) => preferences.hard_break = style,
-            Pref::SettingsPage(page) => preferences.settings_page = page,
         }
     }
 }
@@ -1392,62 +1040,6 @@ pub enum NoteNaming {
     DateTime,
 }
 
-/// Per-machine state kept outside the notes folder.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct Settings {
-    /// The folder holding the notes. Set on a normal launch to the chosen path
-    /// or to `~/Documents/Markraft` when none was stored yet.
-    pub notes_folder: Option<PathBuf>,
-    pub open_files: Vec<PathBuf>,
-    pub preferences: Preferences,
-    /// Where the unreadable settings file was kept when these settings had to
-    /// fall back to the defaults. It belongs to this launch, not to the file, so
-    /// it is never written back.
-    #[serde(skip)]
-    pub recovered_from: Option<PathBuf>,
-}
-
-impl Settings {
-    /// A missing file is a first launch. A damaged one is set aside, not overwritten.
-    pub fn read(path: &Path) -> Result<Self, StoreError> {
-        let bytes = match fs::read(path) {
-            Ok(bytes) => bytes,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Self::default()),
-            Err(error) => return Err(crate::fs::describe(path, &error)),
-        };
-        serde_json::from_slice(&bytes).or_else(|error| {
-            log::warn!("{} is not readable settings: {error}", path.display());
-            let mut damaged = path.as_os_str().to_os_string();
-            damaged.push(format!(".damaged-{}", Uuid::new_v4()));
-            let damaged = PathBuf::from(damaged);
-            fs::rename(path, &damaged).map_err(|error| crate::fs::describe(path, &error))?;
-            Ok(Self {
-                recovered_from: Some(damaged),
-                ..Self::default()
-            })
-        })
-    }
-
-    /// What to tell the user when their folder choice and hotkey were lost with
-    /// the settings file, so the reset does not go unexplained.
-    /// What to say about settings that could not be read, and the unreadable
-    /// file, kept aside, for the notice to show.
-    pub fn recovery_notice(&self) -> Option<(Message, PathBuf)> {
-        self.recovered_from
-            .clone()
-            .map(|damaged| (Message::new("error.settings-reset"), damaged))
-    }
-
-    pub fn write(&self, path: &Path) -> Result<(), StoreError> {
-        let bytes = serde_json::to_vec_pretty(self).map_err(|error| {
-            log::warn!("settings could not be encoded: {error}");
-            Message::new("error.settings-encode")
-        })?;
-        crate::fs::atomic_write(path, &bytes)
-    }
-}
-
 /// Said when disk won over edits that were then kept as a conflicted copy.
 pub fn conflict_kept() -> Message {
     Message::new("error.conflict-kept")
@@ -1752,100 +1344,6 @@ mod tests {
     }
 
     #[test]
-    fn damaged_settings_are_set_aside_with_something_to_tell_the_user() {
-        let directory = tempfile::tempdir().unwrap();
-        let path = directory.path().join("settings.json");
-        fs::write(&path, b"{ not json").unwrap();
-
-        let settings = Settings::read(&path).unwrap();
-        assert_eq!(settings.notes_folder, None);
-        assert_eq!(settings.preferences, Preferences::default());
-        let kept = settings.recovered_from.clone().expect("the file was kept");
-        assert!(kept.exists());
-        let (notice, shown) = settings.recovery_notice().expect("a notice");
-        assert!(notice.to_string().contains("reset"), "{notice}");
-        assert_eq!(shown, kept);
-
-        // The recovery belongs to this launch: it is not written back, and the
-        // settings that replace the damaged file load without a notice.
-        settings.write(&path).unwrap();
-        let reread = Settings::read(&path).unwrap();
-        assert_eq!(reread.recovered_from, None);
-        assert_eq!(reread.recovery_notice(), None);
-    }
-
-    /// Every field set to something other than its default, so a field that
-    /// serialization drops or renames — or a setting aimed at the wrong field —
-    /// shows up as a difference.
-    fn every_preference_changed() -> Preferences {
-        let preferences = Preferences {
-            text_checking: TextCheckingPreferences {
-                spelling: false,
-                grammar: true,
-                correction: true,
-                quotes: true,
-                dashes: true,
-                replacements: false,
-                links: false,
-                data_detectors: false,
-                smart_insert_delete: false,
-            },
-            language: LanguagePreference::Locale("future-Language".into()),
-            dark_mode: Some(true),
-            auto_height: false,
-            show_word_count: false,
-            hotkey: "Ctrl+Shift+M".into(),
-            window_bounds: Some([1., 2., 3., 4.]),
-            settings_window: Some(SettingsWindowPlacement {
-                origin: [120., 80.],
-                height: 420.,
-                display_uuid: Some("settings-display".into()),
-            }),
-            vim_mode: true,
-            remote_images: false,
-            animate_images: false,
-            text_size: Preferences::DEFAULT_TEXT_SIZE + 3.,
-            hide_on_deactivate: true,
-            always_on_top: false,
-            new_note_hotkey: "Alt+Shift+N".into(),
-            daily_note_hotkey: "Alt+Shift+D".into(),
-            emoji_characters: true,
-            tab_key: TabKey::FourSpaces,
-            markdown_shortcuts: false,
-            auto_number_equations: true,
-            font: EditorFont::Serif,
-            line_height: LineHeight::Relaxed,
-            paragraph_spacing: ParagraphSpacing::Loose,
-            bullet_marker: BulletMarker::Plus,
-            code_fence: CodeFence::Tildes,
-            emphasis_marker: EmphasisMarker::Underscore,
-            settings_page: "editor".into(),
-            summon: Summon::NewNote,
-            line_width: LineWidth::Full,
-            auto_pair: false,
-            confirm_delete: false,
-            all_spaces: true,
-            follow_pointer: true,
-            menu_bar_icon: false,
-            ordered_delimiter: OrderedDelimiter::Parenthesis,
-            hard_break: HardBreakStyle::Spaces,
-        };
-        assert_ne!(preferences, Preferences::default());
-        preferences
-    }
-
-    #[test]
-    fn older_settings_keep_new_preferences_at_defaults() {
-        let preferences: Preferences =
-            serde_json::from_str(r#"{"markdown_shortcuts":true}"#).unwrap();
-        assert!(!preferences.auto_number_equations);
-        assert!(preferences.settings_window.is_none());
-        assert!(preferences.show_word_count);
-        assert!(preferences.menu_bar_icon);
-        assert_eq!(preferences.language, LanguagePreference::System);
-    }
-
-    #[test]
     fn line_heights_widen_in_the_order_they_are_listed() {
         let listed = [
             LineHeight::Tight,
@@ -1862,9 +1360,6 @@ mod tests {
             let saved = serde_json::to_string(&height).unwrap();
             assert_eq!(serde_json::from_str::<LineHeight>(&saved).unwrap(), height);
         }
-        // A settings file written before the widest option existed still loads.
-        let preferences: Preferences = serde_json::from_str(r#"{"line_height":"Relaxed"}"#).unwrap();
-        assert_eq!(preferences.line_height, LineHeight::Relaxed);
     }
 
     #[test]
@@ -1888,129 +1383,6 @@ mod tests {
                 spacing
             );
         }
-        // A settings file written before the setting existed keeps the theme's spacing.
-        let preferences: Preferences = serde_json::from_str(r#"{"line_height":"Loose"}"#).unwrap();
-        assert_eq!(preferences.paragraph_spacing, ParagraphSpacing::Normal);
-    }
-
-    #[test]
-    fn invalid_settings_window_geometry_refuses_a_save() {
-        for (origin, height) in [
-            ([f32::NAN, 20.], 300.),
-            ([20., f32::INFINITY], 300.),
-            ([20., 30.], f32::INFINITY),
-            ([20., 30.], 0.),
-            ([20., 30.], -1.),
-        ] {
-            let preferences = Preferences {
-                settings_window: Some(SettingsWindowPlacement {
-                    origin,
-                    height,
-                    display_uuid: None,
-                }),
-                ..Preferences::default()
-            };
-            assert!(preferences.validate().is_err());
-        }
-    }
-
-    #[test]
-    fn every_preference_survives_the_settings_file() {
-        let preferences = every_preference_changed();
-        let directory = tempfile::tempdir().unwrap();
-        let path = directory.path().join("settings.json");
-        Settings {
-            preferences: preferences.clone(),
-            ..Settings::default()
-        }
-        .write(&path)
-        .unwrap();
-        assert_eq!(Settings::read(&path).unwrap().preferences, preferences);
-    }
-
-    /// Every word the settings window speaks lands in its own field: a field
-    /// without a word fails to build the literal, a word aimed at the wrong
-    /// field fails the comparison.
-    #[test]
-    fn every_pref_sets_its_own_field() {
-        let changed = every_preference_changed();
-        let words = vec![
-            Pref::TextChecking(changed.text_checking),
-            Pref::Language(changed.language.clone()),
-            Pref::Theme(changed.dark_mode),
-            Pref::AutoHeight(changed.auto_height),
-            Pref::ShowWordCount(changed.show_word_count),
-            Pref::VimMode(changed.vim_mode),
-            Pref::EmojiCharacters(changed.emoji_characters),
-            Pref::RemoteImages(changed.remote_images),
-            Pref::AnimateImages(changed.animate_images),
-            Pref::Hotkey(changed.hotkey.clone()),
-            Pref::NewNoteHotkey(changed.new_note_hotkey.clone()),
-            Pref::DailyNoteHotkey(changed.daily_note_hotkey.clone()),
-            Pref::TextSize(changed.text_size),
-            Pref::HideOnDeactivate(changed.hide_on_deactivate),
-            Pref::AlwaysOnTop(changed.always_on_top),
-            Pref::TabKey(changed.tab_key),
-            Pref::MarkdownShortcuts(changed.markdown_shortcuts),
-            Pref::AutoNumberEquations(changed.auto_number_equations),
-            Pref::Font(changed.font),
-            Pref::LineHeight(changed.line_height),
-            Pref::ParagraphSpacing(changed.paragraph_spacing),
-            Pref::Bullet(changed.bullet_marker),
-            Pref::Fence(changed.code_fence),
-            Pref::Emphasis(changed.emphasis_marker),
-            Pref::Summon(changed.summon),
-            Pref::LineWidth(changed.line_width),
-            Pref::AutoPair(changed.auto_pair),
-            Pref::ConfirmDelete(changed.confirm_delete),
-            Pref::AllSpaces(changed.all_spaces),
-            Pref::FollowPointer(changed.follow_pointer),
-            Pref::MenuBarIcon(changed.menu_bar_icon),
-            Pref::OrderedDelimiter(changed.ordered_delimiter),
-            Pref::HardBreak(changed.hard_break),
-            Pref::SettingsPage(changed.settings_page.clone()),
-        ];
-        let mut applied = Preferences::default();
-        for word in words {
-            word.apply(&mut applied);
-        }
-        // The window remembers its own bounds; no setting speaks for them.
-        applied.window_bounds = changed.window_bounds;
-        applied.settings_window = changed.settings_window.clone();
-        assert_eq!(applied, changed);
-    }
-
-    // A host's preferences keep every editor setting on the way in and out, and
-    // leave everything of the standalone window off.
-    #[test]
-    fn a_hosts_preferences_keep_the_editor_and_leave_the_window_off() {
-        let editor = EditorPreferences {
-            vim_mode: true,
-            text_size: 17.,
-            bullet_marker: BulletMarker::Plus,
-            confirm_delete: false,
-            ..Default::default()
-        };
-        let embedded = Preferences::embedded(editor.clone());
-        assert_eq!(embedded.editor(), editor);
-        assert!(embedded.hotkey.is_empty() && embedded.new_note_hotkey.is_empty());
-        assert!(!embedded.auto_height && !embedded.always_on_top && !embedded.hide_on_deactivate);
-        assert_eq!(embedded.validate(), Ok(()));
-        // The settings file keeps one flat shape, which a host's copy is a part of.
-        let stored = serde_json::to_value(&embedded).unwrap();
-        let kept = serde_json::to_value(&editor).unwrap();
-        for (key, value) in kept.as_object().unwrap() {
-            assert_eq!(&stored[key], value, "{key}");
-        }
-    }
-
-    #[test]
-    fn a_text_size_is_rounded_and_kept_within_range() {
-        let mut preferences = Preferences::default();
-        Pref::TextSize(99.).apply(&mut preferences);
-        assert_eq!(preferences.text_size, *Preferences::TEXT_SIZES.end());
-        Pref::TextSize(12.4).apply(&mut preferences);
-        assert_eq!(preferences.text_size, 12.);
     }
 
     #[test]

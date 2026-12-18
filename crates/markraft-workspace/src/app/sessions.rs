@@ -259,7 +259,7 @@ impl WorkspaceView {
             .with_image_base(image_base)
             .with_image_root(image_root.clone().map_err(|error| error.render(&self.i18n)))
             .with_file_paste(true)
-            .with_smart_insert_delete(self.preferences.text_checking.smart_insert_delete)
+            .with_smart_insert_delete(self.preferences.editor.text_checking.smart_insert_delete)
             .with_transaction_guard(move |transactions| {
                 let locale = guard_locale.read().expect("the app locale lock");
                 if reloading.load(std::sync::atomic::Ordering::Relaxed) {
@@ -312,9 +312,9 @@ impl WorkspaceView {
             editor.set_wiki_resolver(resolver, cx);
             editor.set_remote_images(self.remote_image_fetcher(), cx);
             editor.set_asset_loader(self.asset_loader(), cx);
-            editor.set_animate_images(self.preferences.animate_images, cx);
-            editor.set_auto_number_equations(self.preferences.auto_number_equations, cx);
-            editor.set_indent_text(self.preferences.tab_key.text(), cx);
+            editor.set_animate_images(self.preferences.editor.animate_images, cx);
+            editor.set_auto_number_equations(self.preferences.editor.auto_number_equations, cx);
+            editor.set_indent_text(self.preferences.editor.tab_key.text(), cx);
             [
                 editor.add_extension(menu, cx),
                 editor.add_extension(links, cx),
@@ -324,6 +324,7 @@ impl WorkspaceView {
         });
         let vim = self
             .preferences
+            .editor
             .vim_mode
             .then(|| Self::attach_vim(&editor, cx));
         let note_id = id.clone();
@@ -542,6 +543,7 @@ impl WorkspaceView {
 
     pub(in crate::app) fn remote_image_fetcher(&self) -> Option<markraft_gpui::RemoteImageFetcher> {
         self.preferences
+            .editor
             .remote_images
             .then(|| self.remote_fetcher.clone())
             .flatten()

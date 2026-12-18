@@ -23,10 +23,10 @@ mod shortcut;
 use super::*;
 use crate::locale::{I18n, LanguagePreference, available_languages};
 use crate::platform::Shortcut;
+use crate::settings::{Pref, Preferences, SettingsWindowPlacement, Summon};
 use crate::storage::{
     BulletMarker, CodeFence, EditorFont, EmphasisMarker, HardBreakStyle, ImageNaming, LineHeight,
-    LineWidth, NoteNaming, OrderedDelimiter, ParagraphSpacing, Pref, Preferences,
-    SettingsWindowPlacement, Summon, TabKey,
+    LineWidth, NoteNaming, OrderedDelimiter, ParagraphSpacing, TabKey,
 };
 use controls::{
     ChordFace, Palette, button, checkbox, chord_face, error, group_gap, line, metrics::*, row,
@@ -1101,12 +1101,12 @@ impl SettingsView {
     }
 
     fn general(&self, s: &Snapshot, p: Palette, cx: &mut Context<Self>) -> Vec<Div> {
-        let languages = language_options(&s.i18n, &s.preferences.language);
+        let languages = language_options(&s.i18n, &s.preferences.editor.language);
         let language = self.select(
             "language",
             s.i18n.text("settings.language"),
             &languages,
-            s.preferences.language.clone(),
+            s.preferences.editor.language.clone(),
             |value| Change::Pref(Pref::Language(value)),
             p,
             cx,
@@ -1119,7 +1119,7 @@ impl SettingsView {
                 (s.i18n.text("settings.light"), Some(false)),
                 (s.i18n.text("settings.dark"), Some(true)),
             ],
-            s.preferences.dark_mode,
+            s.preferences.editor.dark_mode,
             p,
             self.sender(|value| Change::Pref(Pref::Theme(value))),
         );
@@ -1249,7 +1249,7 @@ impl SettingsView {
                     checkbox(
                         "show-word-count",
                         s.i18n.text("settings.show-word-count"),
-                        s.preferences.show_word_count,
+                        s.preferences.editor.show_word_count,
                         false,
                         p,
                         self.sender(|value| Change::Pref(Pref::ShowWordCount(value))),
@@ -1291,8 +1291,8 @@ impl SettingsView {
     }
 
     fn editor(&self, s: &Snapshot, p: Palette, cx: &mut Context<Self>) -> Vec<Div> {
-        let range = Preferences::TEXT_SIZES;
-        let size = s.preferences.text_size;
+        let range = crate::EditorPreferences::TEXT_SIZES;
+        let size = s.preferences.editor.text_size;
         let link = self.link.clone();
         let mut size_line = vec![
             stepper(
@@ -1313,13 +1313,15 @@ impl SettingsView {
             )
             .into_any_element(),
         ];
-        if size != Preferences::DEFAULT_TEXT_SIZE {
+        if size != crate::EditorPreferences::DEFAULT_TEXT_SIZE {
             size_line.push(
                 button(
                     "reset-text-size",
                     s.i18n.text("settings.default"),
                     p,
-                    self.on_click(Change::Pref(Pref::TextSize(Preferences::DEFAULT_TEXT_SIZE))),
+                    self.on_click(Change::Pref(Pref::TextSize(
+                        crate::EditorPreferences::DEFAULT_TEXT_SIZE,
+                    ))),
                 )
                 .into_any_element(),
             );
@@ -1333,7 +1335,7 @@ impl SettingsView {
                 (s.i18n.text("settings.font-rounded"), EditorFont::Rounded),
                 (s.i18n.text("settings.font-mono"), EditorFont::Mono),
             ],
-            s.preferences.font,
+            s.preferences.editor.font,
             |value| Change::Pref(Pref::Font(value)),
             p,
             cx,
@@ -1347,7 +1349,7 @@ impl SettingsView {
                 (s.i18n.text("settings.line-relaxed"), LineHeight::Relaxed),
                 (s.i18n.text("settings.line-loose"), LineHeight::Loose),
             ],
-            s.preferences.line_height,
+            s.preferences.editor.line_height,
             |value| Change::Pref(Pref::LineHeight(value)),
             p,
             cx,
@@ -1373,7 +1375,7 @@ impl SettingsView {
                     ParagraphSpacing::Loose,
                 ),
             ],
-            s.preferences.paragraph_spacing,
+            s.preferences.editor.paragraph_spacing,
             |value| Change::Pref(Pref::ParagraphSpacing(value)),
             p,
             cx,
@@ -1386,7 +1388,7 @@ impl SettingsView {
                 (s.i18n.text("settings.line-normal"), LineWidth::Normal),
                 (s.i18n.text("settings.line-full"), LineWidth::Full),
             ],
-            s.preferences.line_width,
+            s.preferences.editor.line_width,
             |value| Change::Pref(Pref::LineWidth(value)),
             p,
             cx,
@@ -1399,7 +1401,7 @@ impl SettingsView {
                 (s.i18n.text("settings.two-spaces"), TabKey::TwoSpaces),
                 (s.i18n.text("settings.four-spaces"), TabKey::FourSpaces),
             ],
-            s.preferences.tab_key,
+            s.preferences.editor.tab_key,
             |value| Change::Pref(Pref::TabKey(value)),
             p,
             cx,
@@ -1437,7 +1439,7 @@ impl SettingsView {
                     checkbox(
                         "markdown-shortcuts",
                         s.i18n.text("settings.markdown-shortcuts"),
-                        s.preferences.markdown_shortcuts,
+                        s.preferences.editor.markdown_shortcuts,
                         false,
                         p,
                         self.sender(|value| Change::Pref(Pref::MarkdownShortcuts(value))),
@@ -1446,7 +1448,7 @@ impl SettingsView {
                     checkbox(
                         "auto-pair",
                         s.i18n.text("settings.auto-pair"),
-                        s.preferences.auto_pair,
+                        s.preferences.editor.auto_pair,
                         false,
                         p,
                         self.sender(|value| Change::Pref(Pref::AutoPair(value))),
@@ -1455,7 +1457,7 @@ impl SettingsView {
                     checkbox(
                         "vim-mode",
                         s.i18n.text("settings.vim-mode"),
-                        s.preferences.vim_mode,
+                        s.preferences.editor.vim_mode,
                         false,
                         p,
                         self.sender(|value| Change::Pref(Pref::VimMode(value))),
@@ -1476,7 +1478,7 @@ impl SettingsView {
                     checkbox(
                         "remote-images",
                         s.i18n.text("settings.remote-images"),
-                        s.preferences.remote_images,
+                        s.preferences.editor.remote_images,
                         false,
                         p,
                         self.sender(|value| Change::Pref(Pref::RemoteImages(value))),
@@ -1485,7 +1487,7 @@ impl SettingsView {
                     checkbox(
                         "animate-images",
                         s.i18n.text("settings.animate-images"),
-                        s.preferences.animate_images,
+                        s.preferences.editor.animate_images,
                         false,
                         p,
                         self.sender(|value| Change::Pref(Pref::AnimateImages(value))),
@@ -1669,7 +1671,7 @@ impl SettingsView {
                     checkbox(
                         "confirm-delete",
                         s.i18n.text("settings.confirm-delete"),
-                        s.preferences.confirm_delete,
+                        s.preferences.editor.confirm_delete,
                         false,
                         p,
                         self.sender(|value| Change::Pref(Pref::ConfirmDelete(value))),
@@ -1816,7 +1818,7 @@ impl SettingsView {
                 (s.i18n.text("settings.bullet-star"), BulletMarker::Star),
                 (s.i18n.text("settings.bullet-plus"), BulletMarker::Plus),
             ],
-            s.preferences.bullet_marker,
+            s.preferences.editor.bullet_marker,
             |value| Change::Pref(Pref::Bullet(value)),
             p,
             cx,
@@ -1828,7 +1830,7 @@ impl SettingsView {
                 ("```".to_owned(), CodeFence::Backticks),
                 ("~~~".to_owned(), CodeFence::Tildes),
             ],
-            s.preferences.code_fence,
+            s.preferences.editor.code_fence,
             |value| Change::Pref(Pref::Fence(value)),
             p,
             cx,
@@ -1846,7 +1848,7 @@ impl SettingsView {
                     OrderedDelimiter::Parenthesis,
                 ),
             ],
-            s.preferences.ordered_delimiter,
+            s.preferences.editor.ordered_delimiter,
             |value| Change::Pref(Pref::OrderedDelimiter(value)),
             p,
             cx,
@@ -1858,7 +1860,7 @@ impl SettingsView {
                 (s.i18n.text("settings.backslash"), HardBreakStyle::Backslash),
                 (s.i18n.text("settings.spaces"), HardBreakStyle::Spaces),
             ],
-            s.preferences.hard_break,
+            s.preferences.editor.hard_break,
             |value| Change::Pref(Pref::HardBreak(value)),
             p,
             cx,
@@ -1873,7 +1875,7 @@ impl SettingsView {
                     EmphasisMarker::Underscore,
                 ),
             ],
-            s.preferences.emphasis_marker,
+            s.preferences.editor.emphasis_marker,
             |value| Change::Pref(Pref::Emphasis(value)),
             p,
             cx,
@@ -1911,7 +1913,7 @@ impl SettingsView {
                     checkbox(
                         "auto-number-equations",
                         s.i18n.text("settings.auto-number-equations"),
-                        s.preferences.auto_number_equations,
+                        s.preferences.editor.auto_number_equations,
                         false,
                         p,
                         self.sender(|value| Change::Pref(Pref::AutoNumberEquations(value))),
@@ -1932,7 +1934,7 @@ impl SettingsView {
                     checkbox(
                         "emoji-characters",
                         s.i18n.text("settings.emoji-characters"),
-                        s.preferences.emoji_characters,
+                        s.preferences.editor.emoji_characters,
                         false,
                         p,
                         self.sender(|value| Change::Pref(Pref::EmojiCharacters(value))),
@@ -2224,7 +2226,7 @@ mod tests {
 
     #[gpui::test]
     fn window_bounds_are_saved_and_restored_after_close(cx: &mut gpui::TestAppContext) {
-        use crate::storage::SettingsWindowPlacement;
+        use crate::settings::SettingsWindowPlacement;
         use gpui::{point, px, size};
 
         let mut h = crate::e2e::harness::open(cx, |preferences| {

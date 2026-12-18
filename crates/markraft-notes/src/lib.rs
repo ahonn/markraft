@@ -1,6 +1,6 @@
 //! Headless Markdown notes and persistence, independent of GPUI and application windows.
-//! [`NotesLibrary`] is the integration API. The store, the storage worker and the
-//! settings file behind it are the Markraft workspace's and application's to drive.
+//! [`NotesLibrary`] is the integration API. The store and the storage worker
+//! behind it are the Markraft workspace's and application's to drive.
 //! They are named only with the `unstable-internals` feature, and carry no
 //! compatibility promise.
 
@@ -38,7 +38,6 @@ pub use library::*;
 #[cfg(feature = "unstable-internals")]
 #[doc(hidden)]
 pub use platform::local_utc_offset;
-// The settings of the standalone application's own window stay in `storage`.
 pub use storage::{
     AttachmentPolicy, BulletMarker, CodeFence, EditorFont, EditorPreferences, EmphasisMarker,
     HardBreakStyle, ImageNaming, LineHeight, LineWidth, NoteNaming, OrderedDelimiter,

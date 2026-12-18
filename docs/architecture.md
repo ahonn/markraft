@@ -49,6 +49,8 @@ into the notes folder.
   with `--dir` or in settings. `.git`, `.obsidian`, `.markraft`, `.trash`,
   `node_modules` and symlinks are skipped.
 - Settings live in `~/Library/Application Support/Markraft/settings.json`.
+  The standalone application reads and writes this file. The notes crate and
+  a host's workspace do not.
   Per-folder state lives next to them under `workspaces/<hash>/`:
   - `manifest.json` maps path → note identity (a UUID), pinned state and
     workspace settings such as daily notes.

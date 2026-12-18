@@ -49,11 +49,15 @@ fn return_before_more_blocks_of_an_item_splits_it(cx: &mut TestAppContext) {
 // it.
 #[gpui::test]
 fn the_code_block_shortcut_takes_the_preferred_fence(cx: &mut TestAppContext) {
-    let mut h = open(cx, |p| p.code_fence = crate::storage::CodeFence::Tildes);
+    let mut h = open(cx, |p| {
+        p.editor.code_fence = crate::storage::CodeFence::Tildes
+    });
     h.keys("alt-cmd-c");
     h.type_text("x");
     assert_eq!(h.markdown(), "~~~\nx\n~~~");
-    let mut h = open(cx, |p| p.code_fence = crate::storage::CodeFence::Tildes);
+    let mut h = open(cx, |p| {
+        p.editor.code_fence = crate::storage::CodeFence::Tildes
+    });
     h.type_text("x");
     h.keys("alt-cmd-c");
     h.type_text("y");
@@ -63,7 +67,7 @@ fn the_code_block_shortcut_takes_the_preferred_fence(cx: &mut TestAppContext) {
 // With Markdown shortcuts off, a fence typed at the start of a line stays text.
 #[gpui::test]
 fn a_fence_stays_text_with_markdown_shortcuts_off(cx: &mut TestAppContext) {
-    let mut h = open(cx, |p| p.markdown_shortcuts = false);
+    let mut h = open(cx, |p| p.editor.markdown_shortcuts = false);
     h.type_text("```");
     h.keys("enter");
     h.type_text("x");

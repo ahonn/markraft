@@ -18,7 +18,7 @@ fn the_slash_menu_searches_past_a_space(cx: &mut TestAppContext) {
 #[gpui::test]
 fn preferences_reach_the_editor(cx: &mut TestAppContext) {
     use crate::storage::*;
-    let mut h = open(cx, |p| p.auto_pair = false);
+    let mut h = open(cx, |p| p.editor.auto_pair = false);
     h.type_text("(a");
     assert_eq!(h.markdown(), "(a");
     // Pairing is on by default.
@@ -27,29 +27,31 @@ fn preferences_reach_the_editor(cx: &mut TestAppContext) {
     assert_eq!(h.markdown(), "(a)");
     // Tab in a code block writes the spaces asked for.
     let mut h = open_with(cx, &[("c.md", "```\nx\n```\n")], |p| {
-        p.tab_key = TabKey::FourSpaces
+        p.editor.tab_key = TabKey::FourSpaces
     });
     h.keys("cmd-up tab");
     assert!(h.markdown().contains("\n    x"), "{:?}", h.markdown());
     // The list shortcuts take the preferred markers.
     let mut h = open(cx, |p| {
-        p.bullet_marker = BulletMarker::Plus;
-        p.ordered_delimiter = OrderedDelimiter::Parenthesis;
+        p.editor.bullet_marker = BulletMarker::Plus;
+        p.editor.ordered_delimiter = OrderedDelimiter::Parenthesis;
     });
     h.type_text("a");
     h.keys("cmd-*");
     assert_eq!(h.markdown(), "+ a");
     h.keys("cmd-&");
     assert_eq!(h.markdown(), "1) a");
-    let mut h = open(cx, |p| p.emphasis_marker = EmphasisMarker::Underscore);
+    let mut h = open(cx, |p| {
+        p.editor.emphasis_marker = EmphasisMarker::Underscore
+    });
     h.type_text("a ");
     h.keys("cmd-i");
     h.type_text("b");
     assert_eq!(h.markdown(), "a _b_");
-    let mut h = open(cx, |p| p.emoji_characters = false);
+    let mut h = open(cx, |p| p.editor.emoji_characters = false);
     h.type_text(":smile:");
     assert_eq!(h.markdown(), ":smile:");
-    let mut h = open(cx, |p| p.emoji_characters = true);
+    let mut h = open(cx, |p| p.editor.emoji_characters = true);
     h.type_text(":smile:");
     assert_eq!(h.markdown(), "😄");
 }

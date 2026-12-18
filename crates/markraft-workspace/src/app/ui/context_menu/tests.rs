@@ -245,7 +245,7 @@ fn paste_is_undoable_and_persists_through_the_existing_edit_pipeline(cx: &mut Te
 
 #[gpui::test]
 fn asynchronous_image_paste_is_separate_from_vim_insert_typing(cx: &mut TestAppContext) {
-    let mut h = open_with(cx, &[("note.md", "start\n")], |p| p.vim_mode = true);
+    let mut h = open_with(cx, &[("note.md", "start\n")], |p| p.editor.vim_mode = true);
     h.keys("cmd-up A");
     h.type_text("before");
     assert_eq!(h.markdown(), "startbefore");
@@ -821,14 +821,14 @@ fn smart_quote_preference_updates_pairing_and_roundtrips(cx: &mut TestAppContext
     assert_eq!(state(&mut h, quotes), (true, Some(false)));
     finish(&mut h, id, Some(quotes));
     h.app.update(h.cx, |app, _| {
-        assert!(app.preferences.text_checking.quotes);
+        assert!(app.preferences.editor.text_checking.quotes);
         assert!(!app.quote_pairs.load(std::sync::atomic::Ordering::Relaxed));
     });
     let id = open_menu(&mut h, ContextTarget::Text);
     assert_eq!(state(&mut h, quotes), (true, Some(true)));
     finish(&mut h, id, Some(quotes));
     h.app.update(h.cx, |app, _| {
-        assert!(!app.preferences.text_checking.quotes);
+        assert!(!app.preferences.editor.text_checking.quotes);
         assert!(app.quote_pairs.load(std::sync::atomic::Ordering::Relaxed));
     });
 }

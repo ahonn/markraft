@@ -166,17 +166,14 @@ impl WorkspaceView {
 
     fn flush_pending(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.sync_documents(cx);
+        self.write_settings();
         let Some(persistence) = &self.notes.persistence else {
             self.save_waiters.clear();
             return;
         };
         self.io.flushing = true;
         let revision = self.save.barrier();
-        let future = persistence.flush_async(
-            revision,
-            self.notes.library.clone(),
-            self.preferences.clone(),
-        );
+        let future = persistence.flush_async(revision, self.notes.library.clone());
         self.run_io(future, window, cx, move |this, result, window, cx| {
             this.io.flushing = false;
             match result {
@@ -187,10 +184,18 @@ impl WorkspaceView {
                         if this.save.is_dirty() || !this.notes.library.changes.is_empty() {
                             this.flush_pending(window, cx);
                         } else {
-                            let waiters = std::mem::take(&mut this.save_waiters);
-                            for done in waiters {
-                                done(this, window, cx);
-                            }
+                            // The barrier covers the settings file as well.
+                            this.settle_settings(window, cx, |this, settled, window, cx| {
+                                if let Err(error) = settled {
+                                    this.feedback.set_error(error);
+                                    this.save_waiters.clear();
+                                    return;
+                                }
+                                let waiters = std::mem::take(&mut this.save_waiters);
+                                for done in waiters {
+                                    done(this, window, cx);
+                                }
+                            });
                         }
                     } else {
                         this.save_waiters.clear();

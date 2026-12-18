@@ -374,7 +374,7 @@ impl WorkspaceView {
                     .children(self.status_capsules(&states, cx)),
             )
             .when(
-                self.preferences.show_word_count && !self.toolbar.shown(),
+                self.preferences.editor.show_word_count && !self.toolbar.shown(),
                 |s| {
                     s.child(
                         div()

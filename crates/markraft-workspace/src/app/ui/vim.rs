@@ -62,7 +62,7 @@ impl WorkspaceView {
     /// The left-hand mode indicator stays visible beside the centered format bar.
     /// Abbreviate only when the full label would overlap it in a narrow window.
     pub(in crate::app) fn vim_badge(&self, compact: bool) -> Option<Stateful<Div>> {
-        if !self.preferences.vim_mode {
+        if !self.preferences.editor.vim_mode {
             return None;
         }
         let mode = self.sessions.get(&self.notes.library.active_id)?.vim_mode();

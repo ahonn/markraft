@@ -272,7 +272,7 @@ impl WorkspaceView {
         self.slash_commands.replace(SlashProvider::new(
             self.action_items(Caret::default()),
             &self.i18n,
-            self.preferences.markers(),
+            self.preferences.editor.markers(),
         ));
     }
 

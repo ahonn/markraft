@@ -239,7 +239,7 @@ fn consecutive_deletions_are_both_saved_before_the_first_flush_returns(cx: &mut 
     let mut h = open_with(
         cx,
         &[("alpha.md", "alpha\n"), ("beta.md", "beta\n")],
-        |preferences| preferences.confirm_delete = false,
+        |preferences| preferences.editor.confirm_delete = false,
     );
     h.save();
     // Hold the worker so that the first deletion's save is still in flight when
@@ -292,7 +292,7 @@ fn a_line_break_at_the_end_of_a_saved_line(cx: &mut TestAppContext) {
         for typed in ["", "cd"] {
             let mut h = open_with(cx, &[("a.md", "a\n")], |p| {
                 if spaces {
-                    p.hard_break = crate::storage::HardBreakStyle::Spaces;
+                    p.editor.hard_break = crate::storage::HardBreakStyle::Spaces;
                 }
             });
             h.keys("cmd-down cmd-right");
@@ -346,7 +346,7 @@ fn a_line_break_on_an_empty_line_of_a_saved_note(cx: &mut TestAppContext) {
         for (spaces, expected) in [false, true].into_iter().zip(expected) {
             let mut h = open_with(cx, &[("a.md", file)], |p| {
                 if spaces {
-                    p.hard_break = crate::storage::HardBreakStyle::Spaces;
+                    p.editor.hard_break = crate::storage::HardBreakStyle::Spaces;
                 }
             });
             h.select(at, at);
@@ -364,7 +364,7 @@ fn bold_on_an_empty_line_of_a_saved_note(cx: &mut TestAppContext) {
     for underscore in [false, true] {
         let mut h = open_with(cx, &[("x.md", "x\n")], |p| {
             if underscore {
-                p.emphasis_marker = crate::storage::EmphasisMarker::Underscore;
+                p.editor.emphasis_marker = crate::storage::EmphasisMarker::Underscore;
             }
         });
         h.keys("cmd-down cmd-right enter cmd-b");
@@ -560,7 +560,7 @@ fn a_file_changed_elsewhere_is_not_trashed_and_its_note_comes_back(cx: &mut Test
     let mut h = open_with(
         cx,
         &[("alpha.md", "alpha\n"), ("beta.md", "beta\n")],
-        |preferences| preferences.confirm_delete = false,
+        |preferences| preferences.editor.confirm_delete = false,
     );
     h.save();
     let path = h.active_note().path.expect("a saved note");
@@ -608,7 +608,7 @@ fn a_file_the_trash_refuses_keeps_its_note(cx: &mut TestAppContext) {
     use std::os::unix::fs::PermissionsExt;
 
     let mut h = open_with(cx, &[("sub/alpha.md", "alpha\n")], |preferences| {
-        preferences.confirm_delete = false
+        preferences.editor.confirm_delete = false
     });
     h.save();
     let folder = h.notes.join("sub");

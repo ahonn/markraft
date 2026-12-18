@@ -20,7 +20,7 @@ mod vim;
 pub(in crate::app) mod wiki;
 
 use super::*;
-use crate::storage::Pref;
+use crate::settings::Pref;
 use focus::Surface;
 use icons::{Icon, icon, sized_icon};
 use slash::{Command, SlashEffect};
@@ -606,7 +606,10 @@ impl WorkspaceView {
             Intent::Block(block) => {
                 self.close_popover(cx);
                 self.editor().update(cx, |e, cx| {
-                    e.run_command(&block.command_with_markers(self.preferences.markers()), cx)
+                    e.run_command(
+                        &block.command_with_markers(self.preferences.editor.markers()),
+                        cx,
+                    )
                 });
                 self.set_panel(Panel::Editor, cx);
                 self.focus_editor(window, cx);
@@ -2200,7 +2203,7 @@ impl WorkspaceView {
             );
         }
         let mut previous_group = None;
-        let vim = self.preferences.vim_mode;
+        let vim = self.preferences.editor.vim_mode;
         for (index, command) in items.into_iter().enumerate() {
             let ex = vim.then(|| command.ex_label()).flatten();
             let label = command.text(&self.i18n);
@@ -2486,14 +2489,22 @@ impl Render for WorkspaceView {
             )
             .on_action(cx.listener(|this, _: &Print, w, cx| this.intent(Intent::Print, w, cx)))
             .on_action(cx.listener(|this, _: &IncreaseTextSize, w, cx| {
-                this.set_preference(Pref::TextSize(this.preferences.text_size + 1.), w, cx)
+                this.set_preference(
+                    Pref::TextSize(this.preferences.editor.text_size + 1.),
+                    w,
+                    cx,
+                )
             }))
             .on_action(cx.listener(|this, _: &DecreaseTextSize, w, cx| {
-                this.set_preference(Pref::TextSize(this.preferences.text_size - 1.), w, cx)
+                this.set_preference(
+                    Pref::TextSize(this.preferences.editor.text_size - 1.),
+                    w,
+                    cx,
+                )
             }))
             .on_action(cx.listener(|this, _: &ResetTextSize, w, cx| {
                 this.set_preference(
-                    Pref::TextSize(crate::storage::Preferences::DEFAULT_TEXT_SIZE),
+                    Pref::TextSize(crate::EditorPreferences::DEFAULT_TEXT_SIZE),
                     w,
                     cx,
                 )

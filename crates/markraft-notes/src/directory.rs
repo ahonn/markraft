@@ -16,7 +16,7 @@ use crate::{
         same_regular_file,
     },
     locale::Message,
-    storage::{NoteNaming, Notices, Preferences, Settings, WorkspaceSettings},
+    storage::{NoteNaming, Notices, WorkspaceSettings},
     vault::{civil, safe_relative, safe_stem, typed_stem},
 };
 use markraft_commonmark::SourceDocument;
@@ -108,12 +108,9 @@ struct Entry {
 pub(crate) struct MarkdownDirectory {
     directory: PathBuf,
     state: PathBuf,
-    settings_path: PathBuf,
-    persist_settings: bool,
     _lock: File,
     manifest: Manifest,
     manifest_bytes: Vec<u8>,
-    settings: Settings,
     notices: Notices,
     loose: HashSet<PathBuf>,
     entries: HashMap<String, Entry>,
@@ -149,14 +146,9 @@ fn conflict(id: &NoteId, actual: Option<StorageRevision>) -> StoreError {
 }
 
 impl MarkdownDirectory {
-    /// Take ownership of the notes in `directory`, keeping the folder's state under
-    /// the application's settings folder. `settings` is the settings file as the
-    /// caller read it — the directory keeps the copy it writes `settings.json` from.
-    pub(crate) fn open(
-        directory: PathBuf,
-        settings_path: PathBuf,
-        settings: Settings,
-    ) -> Result<Self, StoreError> {
+    /// Take ownership of the notes in `directory`, keeping the folder's state in a
+    /// folder of its own under `state_directory`.
+    pub(crate) fn open(directory: PathBuf, state_directory: &Path) -> Result<Self, StoreError> {
         if !directory.exists() {
             return Err(describe(
                 &directory,
@@ -168,10 +160,9 @@ impl MarkdownDirectory {
         for byte in directory.as_os_str().as_encoded_bytes() {
             hash = (hash ^ u64::from(*byte)).wrapping_mul(0x100000001b3);
         }
-        let settings_directory = settings_path.parent().unwrap_or(Path::new("."));
-        fs::create_dir_all(settings_directory).map_err(|e| describe(settings_directory, &e))?;
-        let state = fs::canonicalize(settings_directory)
-            .map_err(|e| describe(settings_directory, &e))?
+        fs::create_dir_all(state_directory).map_err(|e| describe(state_directory, &e))?;
+        let state = fs::canonicalize(state_directory)
+            .map_err(|e| describe(state_directory, &e))?
             .join("workspaces")
             .join(format!("{hash:016x}"));
         if state.starts_with(&directory) {
@@ -199,12 +190,9 @@ impl MarkdownDirectory {
         let mut opened = Self {
             directory,
             state,
-            settings_path,
-            persist_settings: true,
             _lock: lock,
             manifest,
             manifest_bytes: Vec::new(),
-            settings,
             notices: Notices::default(),
             loose,
             entries: HashMap::new(),
@@ -218,11 +206,6 @@ impl MarkdownDirectory {
         }
         opened.restore_recovery();
         Ok(opened)
-    }
-    /// Keep the host's settings file out of it: a headless library has none.
-    pub(crate) fn without_settings(mut self) -> Self {
-        self.persist_settings = false;
-        self
     }
 
     pub(crate) fn notices(&self) -> Notices {
@@ -295,7 +278,8 @@ impl MarkdownDirectory {
                 .raise(Message::new("error.folder-settings-save").arg("detail", error));
         }
     }
-    fn open_files(&self) -> Vec<PathBuf> {
+    /// The files outside the folder that are open as notes, in a stable order.
+    pub(crate) fn open_files(&self) -> Vec<PathBuf> {
         let mut paths: Vec<_> = self.loose.iter().cloned().collect();
         paths.sort();
         paths
@@ -754,10 +738,6 @@ impl MarkdownDirectory {
         let identity = self.manifest.paths.remove(&from);
         if self.loose.remove(&from) {
             self.loose.insert(target.clone());
-            self.settings.open_files = self.open_files();
-            if self.persist_settings {
-                self.settings.write(&self.settings_path)?;
-            }
         }
         if let Some(entry) = self.entries.get_mut(id) {
             entry.path.clone_from(&target);
@@ -793,10 +773,6 @@ impl MarkdownDirectory {
             .read_file(&id, &path)?
             .ok_or(Message::new("error.file-gone"))?;
         self.loose.insert(path.clone());
-        self.settings.open_files = self.open_files();
-        if self.persist_settings {
-            self.settings.write(&self.settings_path)?;
-        }
         self.manifest.paths.insert(path, identity);
         self.entries.insert(id.clone(), entry);
         self.persist_manifest()?;
@@ -1007,32 +983,6 @@ impl MarkdownDirectory {
             self.manifest.active_id = active.to_string();
         }
         self.persist_manifest()
-    }
-    /// Write `settings.json` when the preferences or the files opened from
-    /// outside the folder changed.
-    pub(crate) fn save_settings(&mut self, preferences: &Preferences) -> Result<(), StoreError> {
-        let settings = Settings {
-            preferences: preferences.clone(),
-            open_files: self.open_files(),
-            ..self.settings.clone()
-        };
-        if self.persist_settings && (settings != self.settings || !self.settings_path.exists()) {
-            settings.write(&self.settings_path)?;
-            self.settings = settings;
-        }
-        Ok(())
-    }
-    pub(crate) fn update_settings(
-        &mut self,
-        update: impl FnOnce(&mut Settings),
-    ) -> Result<(), StoreError> {
-        let mut settings = self.settings.clone();
-        update(&mut settings);
-        if self.persist_settings {
-            settings.write(&self.settings_path)?;
-        }
-        self.settings = settings;
-        Ok(())
     }
 }
 
@@ -1299,9 +1249,7 @@ mod tests {
     fn open(root: &Path) -> MarkdownDirectory {
         let notes = root.join("notes");
         fs::create_dir_all(&notes).unwrap();
-        MarkdownDirectory::open(notes, root.join("settings.json"), Settings::default())
-            .unwrap()
-            .without_settings()
+        MarkdownDirectory::open(notes, root).unwrap()
     }
     fn put(id: &NoteId, expected: Option<&StorageRevision>, markdown: &str) -> BackendMutation {
         BackendMutation::Put {

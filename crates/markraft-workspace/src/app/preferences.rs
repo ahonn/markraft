@@ -10,7 +10,7 @@ use super::ui::CheckTrigger;
 use super::{WorkspaceView, apply_markdown_style};
 use crate::EditorLocaleExt;
 use crate::platform::Shortcut;
-use crate::storage::{Pref, Preferences};
+use crate::settings::{Pref, Preferences};
 use gpui::{Context, Window};
 
 impl WorkspaceView {
@@ -38,19 +38,22 @@ impl WorkspaceView {
         cx: &mut Context<Self>,
     ) {
         let now = self.preferences.clone();
-        if before.language != now.language {
-            self.apply_locale(crate::locale::I18n::for_preference(&now.language), cx);
+        if before.editor.language != now.editor.language {
+            self.apply_locale(
+                crate::locale::I18n::for_preference(&now.editor.language),
+                cx,
+            );
         }
-        if before.dark_mode != now.dark_mode {
+        if before.editor.dark_mode != now.editor.dark_mode {
             self.apply_theme(window, cx);
         }
-        if before.vim_mode != now.vim_mode {
-            self.apply_vim(now.vim_mode, window, cx);
+        if before.editor.vim_mode != now.editor.vim_mode {
+            self.apply_vim(now.editor.vim_mode, window, cx);
         }
-        if before.emoji_characters != now.emoji_characters {
-            self.emoji.set_characters(now.emoji_characters);
+        if before.editor.emoji_characters != now.editor.emoji_characters {
+            self.emoji.set_characters(now.editor.emoji_characters);
         }
-        if before.remote_images != now.remote_images {
+        if before.editor.remote_images != now.editor.remote_images {
             let fetcher = self.remote_image_fetcher();
             for editor in self.editors() {
                 editor.update(cx, |editor, cx| {
@@ -58,17 +61,17 @@ impl WorkspaceView {
                 });
             }
         }
-        if before.animate_images != now.animate_images {
+        if before.editor.animate_images != now.editor.animate_images {
             for editor in self.editors() {
                 editor.update(cx, |editor, cx| {
-                    editor.set_animate_images(now.animate_images, cx)
+                    editor.set_animate_images(now.editor.animate_images, cx)
                 });
             }
         }
-        if before.auto_number_equations != now.auto_number_equations {
+        if before.editor.auto_number_equations != now.editor.auto_number_equations {
             for editor in self.editors() {
                 editor.update(cx, |editor, cx| {
-                    editor.set_auto_number_equations(now.auto_number_equations, cx)
+                    editor.set_auto_number_equations(now.editor.auto_number_equations, cx)
                 });
             }
         }
@@ -81,11 +84,11 @@ impl WorkspaceView {
         if before.daily_note_hotkey != now.daily_note_hotkey {
             self.apply_shortcut(Shortcut::DailyNote, before);
         }
-        if before.text_size != now.text_size
-            || before.font != now.font
-            || before.line_height != now.line_height
-            || before.paragraph_spacing != now.paragraph_spacing
-            || before.line_width != now.line_width
+        if before.editor.text_size != now.editor.text_size
+            || before.editor.font != now.editor.font
+            || before.editor.line_height != now.editor.line_height
+            || before.editor.paragraph_spacing != now.editor.paragraph_spacing
+            || before.editor.line_width != now.editor.line_width
         {
             self.restyle_editors(cx);
         }
@@ -107,48 +110,52 @@ impl WorkspaceView {
         {
             self.feedback.set_platform_error(Some(error));
         }
-        if before.tab_key != now.tab_key {
+        if before.editor.tab_key != now.editor.tab_key {
             for editor in self.editors() {
                 editor.update(cx, |editor, cx| {
-                    editor.set_indent_text(now.tab_key.text(), cx)
+                    editor.set_indent_text(now.editor.tab_key.text(), cx)
                 });
             }
         }
-        if before.markdown_shortcuts != now.markdown_shortcuts {
-            self.shortcuts
-                .store(now.markdown_shortcuts, std::sync::atomic::Ordering::Relaxed);
-        }
-        if before.text_checking.smart_insert_delete != now.text_checking.smart_insert_delete {
-            for editor in self.editors() {
-                editor.update(cx, |editor, _| {
-                    editor.set_smart_insert_delete(now.text_checking.smart_insert_delete)
-                });
-            }
-        }
-        if before.text_checking != now.text_checking {
-            self.schedule_text_checking(CheckTrigger::Changed, cx);
-        }
-        if before.text_checking.quotes != now.text_checking.quotes {
-            self.quote_pairs.store(
-                !now.text_checking.quotes,
+        if before.editor.markdown_shortcuts != now.editor.markdown_shortcuts {
+            self.shortcuts.store(
+                now.editor.markdown_shortcuts,
                 std::sync::atomic::Ordering::Relaxed,
             );
         }
-        if before.auto_pair != now.auto_pair {
-            self.pairs
-                .store(now.auto_pair, std::sync::atomic::Ordering::Relaxed);
+        if before.editor.text_checking.smart_insert_delete
+            != now.editor.text_checking.smart_insert_delete
+        {
+            for editor in self.editors() {
+                editor.update(cx, |editor, _| {
+                    editor.set_smart_insert_delete(now.editor.text_checking.smart_insert_delete)
+                });
+            }
         }
-        if before.bullet_marker != now.bullet_marker
-            || before.code_fence != now.code_fence
-            || before.emphasis_marker != now.emphasis_marker
-            || before.ordered_delimiter != now.ordered_delimiter
-            || before.hard_break != now.hard_break
+        if before.editor.text_checking != now.editor.text_checking {
+            self.schedule_text_checking(CheckTrigger::Changed, cx);
+        }
+        if before.editor.text_checking.quotes != now.editor.text_checking.quotes {
+            self.quote_pairs.store(
+                !now.editor.text_checking.quotes,
+                std::sync::atomic::Ordering::Relaxed,
+            );
+        }
+        if before.editor.auto_pair != now.editor.auto_pair {
+            self.pairs
+                .store(now.editor.auto_pair, std::sync::atomic::Ordering::Relaxed);
+        }
+        if before.editor.bullet_marker != now.editor.bullet_marker
+            || before.editor.code_fence != now.editor.code_fence
+            || before.editor.emphasis_marker != now.editor.emphasis_marker
+            || before.editor.ordered_delimiter != now.editor.ordered_delimiter
+            || before.editor.hard_break != now.editor.hard_break
         {
             apply_markdown_style(&self.house, &now);
             self.refresh_slash_commands();
         }
-        let editor = self.preferences.editor();
-        if before.editor() != editor {
+        let editor = self.preferences.editor.clone();
+        if before.editor != editor {
             cx.emit(crate::host::WorkspaceEvent::OptionsChanged(editor));
         }
     }

@@ -4,7 +4,7 @@ use crate::fs::StoreError;
 use crate::locale::Message;
 use crate::{Asset, AssetId, BackendCapabilities, NewRecord, NoteSaveOutcome, StorageRevision};
 use crate::{
-    storage::{Library, Note, Notices, Preferences},
+    storage::{Library, Note, Notices},
     vault::{External, Store},
 };
 use futures_channel::{
@@ -50,9 +50,11 @@ pub struct Saved {
     /// Notes this save was asked to delete and left in place; see [`Store::kept`].
     pub kept: Vec<String>,
     pub outcomes: Vec<NoteSaveOutcome>,
+    /// The files outside the notes folder that are open as notes.
+    pub open_files: Vec<std::path::PathBuf>,
 }
 pub enum Event {
-    Saved(Saved),
+    Saved(Box<Saved>),
     /// Other programs changed these notes. Snapshots are not written for them until
     /// the application calls [`Persistence::acknowledge_changes`].
     External(Vec<External>),
@@ -80,7 +82,7 @@ enum Request {
     ReadAsset(AssetId, Reply<Result<Asset, StoreError>>),
     WriteAsset(Asset, Reply<Result<(), StoreError>>),
     Shutdown,
-    Save(u64, Library, Preferences, Instant),
+    Save(u64, Library, Instant),
     Recover(Note, Reply<Result<(), StoreError>>),
     Snapshot(
         crate::doc::PendingSnapshot,
@@ -93,7 +95,7 @@ enum Request {
         String,
         Reply<Result<std::path::PathBuf, StoreError>>,
     ),
-    Flush(u64, Library, Preferences, Reply<Saved>, Instant),
+    Flush(u64, Library, Reply<Saved>, Instant),
     Reload(Reply<Result<Library, StoreError>>),
     Refresh,
     RefreshPaths(Vec<std::path::PathBuf>),
@@ -288,23 +290,23 @@ impl Persistence {
                         let result = store.rename(&id, &name);
                         answers.reply(&store, response, result);
                     }
-                    Request::Save(revision, library, preferences, queued_at) => {
+                    Request::Save(revision, library, queued_at) => {
                         log::debug!(
                             "save_queue revision={revision} wait_us={}",
                             queued_at.elapsed().as_micros()
                         );
-                        let saved = store.write(revision, &library, &preferences);
+                        let saved = store.write(revision, &library);
                         for (_, path) in &saved.paths {
                             let _ = watch_saved.send(Some(path.clone()));
                         }
-                        answers.event(&store, Event::Saved(saved));
+                        answers.event(&store, Event::Saved(Box::new(saved)));
                     }
-                    Request::Flush(revision, library, preferences, response, queued_at) => {
+                    Request::Flush(revision, library, response, queued_at) => {
                         log::debug!(
                             "flush_queue revision={revision} wait_us={}",
                             queued_at.elapsed().as_micros()
                         );
-                        let saved = store.write(revision, &library, &preferences);
+                        let saved = store.write(revision, &library);
                         for (_, path) in &saved.paths {
                             let _ = watch_saved.send(Some(path.clone()));
                         }
@@ -546,10 +548,9 @@ impl Persistence {
         &self,
         revision: u64,
         library: Library,
-        preferences: Preferences,
     ) -> Pending<Saved> {
         self.request_async(|reply| {
-            Request::Flush(revision, library, preferences, reply, Instant::now())
+            Request::Flush(revision, library, reply, Instant::now())
         })
     }
     /// Local baseline rendering; no worker round-trip or cache lock is held while
@@ -581,13 +582,11 @@ impl Persistence {
         &self,
         revision: u64,
         library: Library,
-        preferences: Preferences,
     ) -> Result<(), StoreError> {
         self.requests
             .send(Request::Save(
                 revision,
                 library,
-                preferences,
                 Instant::now(),
             ))
             .map_err(|_| StoreError::Worker(Message::new("error.saving-stopped")))
@@ -657,9 +656,8 @@ impl Persistence {
         &self,
         revision: u64,
         library: Library,
-        preferences: Preferences,
     ) -> Result<Saved, StoreError> {
-        self.flush_with_timeout(revision, library, preferences, REPLY_TIMEOUT)
+        self.flush_with_timeout(revision, library, REPLY_TIMEOUT)
     }
     #[cfg(any(test, feature = "test-support"))]
     #[cfg_attr(coverage_nightly, coverage(off))]
@@ -667,7 +665,6 @@ impl Persistence {
         &self,
         revision: u64,
         library: Library,
-        preferences: Preferences,
         timeout: Duration,
     ) -> Result<Saved, StoreError> {
         let (response, result) = mpsc::channel();
@@ -675,7 +672,6 @@ impl Persistence {
             .send(Request::Flush(
                 revision,
                 library,
-                preferences,
                 Reply::Blocking(response),
                 Instant::now(),
             ))
@@ -878,7 +874,7 @@ mod tests {
             .poll()
             .into_iter()
             .filter_map(|event| match event {
-                Event::Saved(saved) => Some(saved),
+                Event::Saved(saved) => Some(*saved),
                 Event::External(_) => None,
             })
             .collect()
@@ -887,7 +883,7 @@ mod tests {
     fn open(directory: &std::path::Path) -> (Store, Library) {
         let notes = directory.join("notes");
         std::fs::create_dir_all(&notes).unwrap();
-        crate::vault::open_reading_settings(notes, directory.join("settings.json")).unwrap()
+        Store::open(notes, directory).unwrap()
     }
 
     /// The only Markdown file in the notes folder, and its text.
@@ -910,7 +906,6 @@ mod tests {
             Request::Save(
                 revision,
                 Library::default(),
-                Preferences::default(),
                 Instant::now(),
             )
         };
@@ -923,7 +918,6 @@ mod tests {
             .send(Request::Flush(
                 4,
                 Library::default(),
-                Preferences::default(),
                 Reply::Blocking(reply),
                 Instant::now(),
             ))
@@ -961,7 +955,7 @@ mod tests {
         let persistence = Persistence::start(store, false);
         let id = library.active_id.clone();
         library.set_document(&id, doc::from_markdown("Before barrier"));
-        let unpolled = persistence.flush_async(1, library.clone(), Preferences::default());
+        let unpolled = persistence.flush_async(1, library.clone());
         let reloaded = persistence.reload().unwrap();
         assert_eq!(
             doc::plain_text(&reloaded.note(&id).unwrap().document),
@@ -1004,7 +998,7 @@ mod tests {
         library.set_document(&id, doc::from_markdown("Later"));
         // Flush is a queue barrier, so the snapshot response is now ready.
         persistence
-            .flush(0, library.clone(), Preferences::default())
+            .flush(0, library.clone())
             .unwrap()
             .result
             .unwrap();
@@ -1055,7 +1049,7 @@ mod tests {
                 false,
             );
             persistence
-                .flush(0, library.clone(), Preferences::default())
+                .flush(0, library.clone())
                 .unwrap()
                 .result
                 .unwrap();
@@ -1074,7 +1068,7 @@ mod tests {
             .clone();
         library.set_document(&id, committed_document(&state).clone());
         persistence
-            .flush(0, library, Preferences::default())
+            .flush(0, library)
             .unwrap()
             .result
             .unwrap();
@@ -1089,15 +1083,15 @@ mod tests {
         let id = library.active_id.clone();
         library.set_document(&id, doc::from_markdown("Title\n\nFirst 中文"));
         persistence
-            .save(1, library.clone(), Preferences::default())
+            .save(1, library.clone())
             .unwrap();
         library.set_document(&id, doc::from_markdown("Title\n\nSecond 👩🏽‍💻"));
         persistence
-            .save(2, library.clone(), Preferences::default())
+            .save(2, library.clone())
             .unwrap();
         library.set_document(&id, doc::from_markdown("Title\n\nFinal é"));
         let receipt = persistence
-            .flush(3, library.clone(), Preferences::default())
+            .flush(3, library.clone())
             .unwrap();
         assert_eq!(receipt.revision, 3);
         receipt.result.unwrap();
@@ -1126,7 +1120,7 @@ mod tests {
         let id = library.active_id.clone();
         library.set_document(&id, doc::from_markdown("Meeting notes for Q3"));
         let filed = persistence
-            .flush(1, library, Preferences::default())
+            .flush(1, library)
             .unwrap();
         assert_eq!(filed.revision, 1);
         filed.result.unwrap();
@@ -1145,10 +1139,10 @@ mod tests {
         let id = library.active_id.clone();
         library.set_document(&id, doc::from_markdown("Shared"));
         persistence
-            .save(10, library.clone(), Preferences::default())
+            .save(10, library.clone())
             .unwrap();
         persistence
-            .flush(0, library.clone(), Preferences::default())
+            .flush(0, library.clone())
             .unwrap()
             .result
             .unwrap();
@@ -1157,10 +1151,10 @@ mod tests {
         library.set_document(&id, doc::from_markdown("Shared, edited here"));
         library.new_note(doc::from_markdown("Keep this local work"));
         persistence
-            .save(11, library.clone(), Preferences::default())
+            .save(11, library.clone())
             .unwrap();
         let receipt = persistence
-            .flush(12, library, Preferences::default())
+            .flush(12, library)
             .unwrap();
         assert_eq!(receipt.revision, 12);
         assert!(receipt.result.is_err());
@@ -1214,12 +1208,12 @@ mod tests {
         };
         assert!(
             persistence
-                .save(1, Library::default(), Preferences::default())
+                .save(1, Library::default())
                 .is_err()
         );
         assert!(
             persistence
-                .flush(0, Library::default(), Preferences::default())
+                .flush(0, Library::default())
                 .is_err()
         );
         assert!(persistence.reload().is_err());
@@ -1249,13 +1243,13 @@ mod tests {
             persisted: Default::default(),
         };
         let error = persistence
-            .flush_with_timeout(42, library, Preferences::default(), Duration::ZERO)
+            .flush_with_timeout(42, library, Duration::ZERO)
             .unwrap_err();
         assert!(error.to_string().contains("may still complete"));
-        let Request::Flush(revision, library, _, response, _) = incoming.try_recv().unwrap() else {
+        let Request::Flush(revision, library, response, _) = incoming.try_recv().unwrap() else {
             panic!("the timed-out flush must remain queued");
         };
-        let saved = store.write(revision, &library, &Preferences::default());
+        let saved = store.write(revision, &library);
         assert_eq!(saved.revision, 42);
         assert!(saved.result.is_ok());
         assert!(response.send(saved).is_err());
@@ -1280,14 +1274,14 @@ mod tests {
         let id = local.active_id.clone();
         local.set_document(&id, doc::from_markdown("Original"));
         persistence
-            .flush(0, local.clone(), Preferences::default())
+            .flush(0, local.clone())
             .unwrap()
             .result
             .unwrap();
         let (path, text) = only_note(directory.path());
         std::fs::write(&path, text.replace("Original", "External text")).unwrap();
         local.set_document(&id, doc::from_markdown("Discard this after confirmation"));
-        persistence.save(1, local, Preferences::default()).unwrap();
+        persistence.save(1, local).unwrap();
         let mut reloaded = persistence.reload().unwrap();
         assert_eq!(
             doc::plain_text(&reloaded.note(&id).unwrap().document),
@@ -1299,10 +1293,10 @@ mod tests {
         assert!(acknowledgments[0].result.is_err());
         reloaded.set_document(&id, doc::from_markdown("External text, continued"));
         persistence
-            .save(2, reloaded.clone(), Preferences::default())
+            .save(2, reloaded.clone())
             .unwrap();
         persistence
-            .flush(0, reloaded, Preferences::default())
+            .flush(0, reloaded)
             .unwrap()
             .result
             .unwrap();
@@ -1333,7 +1327,7 @@ mod tests {
         let id = library.active_id.clone();
         library.set_document(&id, doc::from_markdown("Original"));
         persistence
-            .flush(0, library.clone(), Preferences::default())
+            .flush(0, library.clone())
             .unwrap()
             .result
             .unwrap();
@@ -1373,7 +1367,7 @@ mod tests {
         // as a conflicted copy beside the file.
         library.set_document(&id, doc::from_markdown("Stale local edit"));
         let failed = persistence
-            .flush(2, library.clone(), Preferences::default())
+            .flush(2, library.clone())
             .unwrap();
         assert!(directory.path().join("notes/dropped.md").exists());
         assert!(failed.result.is_err());
@@ -1399,7 +1393,7 @@ mod tests {
             .document = doc::from_markdown("From another editor");
         library.set_document(&id, doc::from_markdown("From another editor, continued"));
         persistence
-            .flush(0, library, Preferences::default())
+            .flush(0, library)
             .unwrap()
             .result
             .unwrap();

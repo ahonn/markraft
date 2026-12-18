@@ -598,8 +598,7 @@ mod tests {
         let source = "---\r\ntags: [a]\r\n---\r\n\r\nIndex\r\n\r\nSee   [[Old#H|the old one]] and *this*.\r\n\r\n* item ![[Old]]\r\n";
         std::fs::write(notes.join("Index.md"), source).unwrap();
         let (mut store, mut library) =
-            crate::vault::open_reading_settings(notes.clone(), root.path().join("settings.json"))
-                .unwrap();
+            crate::vault::Store::open(notes.clone(), root.path()).unwrap();
         let id = library.active_id.clone();
         let document = map_wiki_targets(
             &library.active_note().document,
@@ -608,9 +607,7 @@ mod tests {
         )
         .unwrap();
         assert!(library.set_document(&id, document));
-        store
-            .save(&library, &crate::storage::Preferences::default())
-            .unwrap();
+        store.save(&library).unwrap();
         assert_eq!(
             std::fs::read_to_string(notes.join("Index.md")).unwrap(),
             source.replace("Old", "New")

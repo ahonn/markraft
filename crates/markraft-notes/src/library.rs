@@ -1,6 +1,6 @@
 //! Public, headless library boundary. Mutable access is the single write authority;
 //! snapshots are immutable and edits compare revisions before replacing content.
-use crate::{doc, fs::StoreError, persistence::Persistence, storage::Preferences, vault::Store};
+use crate::{doc, fs::StoreError, persistence::Persistence, vault::Store};
 use std::{collections::HashMap, fmt, path::PathBuf};
 
 /// Explicit locations owned by this library, independent of application settings.
@@ -158,7 +158,7 @@ pub struct NotesLibrary {
 impl NotesLibrary {
     pub fn open(config: NotesConfig) -> Result<Self, NotesError> {
         let directory = crate::storage::ensure_notes_folder(&config.notes_dir)?;
-        let (store, library) = Store::open_library(directory.clone(), config.state_dir)?;
+        let (store, library) = Store::open(directory.clone(), &config.state_dir)?;
         let revisions = library
             .notes
             .iter()
@@ -493,11 +493,7 @@ impl NotesLibrary {
         self.poll_changes()?;
         let saved = self
             .worker()?
-            .flush_async(
-                self.revision,
-                self.session.library.clone(),
-                Preferences::default(),
-            )
+            .flush_async(self.revision, self.session.library.clone())
             .await?;
         for (id, path) in &saved.paths {
             if let Some(note) = self

@@ -9,7 +9,7 @@ use crate::{
     directory::{MarkdownDirectory, ends_with_newline},
     doc,
     fs::StoreError,
-    storage::{Library, Note, Notices, Preferences, Settings, WorkspaceSettings},
+    storage::{Library, Note, Notices, WorkspaceSettings},
 };
 use markraft_commonmark::{SourceDocument, SourceTrack};
 use std::{
@@ -275,17 +275,11 @@ impl Storage {
             directory.drop_recovery_drafts();
         }
     }
-    fn save_settings(&mut self, preferences: &Preferences) -> Result<(), StoreError> {
-        match self.directory_mut() {
-            Some(directory) => directory.save_settings(preferences),
-            None => Ok(()),
-        }
-    }
-    fn update_settings(&mut self, update: impl FnOnce(&mut Settings)) -> Result<(), StoreError> {
-        match self.directory_mut() {
-            Some(directory) => directory.update_settings(update),
-            None => Ok(()),
-        }
+    /// The files outside a folder that are open as notes. A host's notes have none.
+    fn open_files(&self) -> Vec<PathBuf> {
+        self.directory()
+            .map(MarkdownDirectory::open_files)
+            .unwrap_or_default()
     }
 }
 
@@ -346,28 +340,13 @@ impl Store {
             revisions.retain(|id, _| self.baseline_of(id).is_some());
         }
     }
-    /// Open the notes in `directory`, keeping the folder's state under the
-    /// application's settings folder. `settings` is the settings file as the
-    /// caller read it — the store keeps the copy it writes `settings.json` from.
+    /// Open the notes in `directory`, keeping the folder's state in a folder of
+    /// its own under `state_directory`.
     pub fn open(
         directory: PathBuf,
-        settings_path: PathBuf,
-        settings: Settings,
+        state_directory: &Path,
     ) -> Result<(Self, Library), StoreError> {
-        let directory = MarkdownDirectory::open(directory, settings_path, settings)?;
-        Self::start(Storage::Directory(Box::new(directory)), Default::default())
-    }
-    /// Open a headless library without reading or writing a host settings file.
-    pub fn open_library(
-        directory: PathBuf,
-        state_directory: PathBuf,
-    ) -> Result<(Self, Library), StoreError> {
-        let directory = MarkdownDirectory::open(
-            directory,
-            state_directory.join("settings.json"),
-            Settings::default(),
-        )?
-        .without_settings();
+        let directory = MarkdownDirectory::open(directory, state_directory)?;
         Self::start(Storage::Directory(Box::new(directory)), Default::default())
     }
     /// Open the notes that a host keeps in its own storage.
@@ -1082,8 +1061,8 @@ impl Store {
         Ok(())
     }
     /// Write the library out, and say whether every note in it reached storage.
-    pub fn save(&mut self, library: &Library, preferences: &Preferences) -> Result<(), StoreError> {
-        self.write(0, library, preferences).result
+    pub fn save(&mut self, library: &Library) -> Result<(), StoreError> {
+        self.write(0, library).result
     }
     /// Write the library out. A new note that says something is stored at once; in a
     /// folder, under the name the folder's naming setting gives it. When storage
@@ -1094,7 +1073,6 @@ impl Store {
         &mut self,
         revision: u64,
         library: &Library,
-        preferences: &Preferences,
     ) -> crate::persistence::Saved {
         let saved = |store: &Self, result, changes, outcomes| crate::persistence::Saved {
             revision,
@@ -1104,12 +1082,13 @@ impl Store {
             conflicts: store.conflicts(),
             trashed: store.trashed(),
             kept: store.kept(),
+            open_files: store.storage.open_files(),
             outcomes,
         };
         self.disk_won.clear();
         self.trashed.clear();
         self.kept.clear();
-        if let Err(error) = library.validate().and_then(|()| preferences.validate()) {
+        if let Err(error) = library.validate() {
             return saved(self, Err(error), Vec::new(), Vec::new());
         }
         self.storage.set_workspace(&library.workspace);
@@ -1308,9 +1287,6 @@ impl Store {
         {
             errors.push(error);
         }
-        if let Err(error) = self.storage.save_settings(preferences) {
-            errors.push(error);
-        }
         if !conflicts.is_empty() {
             errors.push(StoreError::Conflict(conflicts));
         }
@@ -1431,14 +1407,6 @@ impl Store {
     /// Spell new Markdown in `house`'s style from now on.
     pub fn set_house(&mut self, house: markraft_commonmark::HouseStyleHandle) {
         self.house = house;
-    }
-    /// Change the settings file that a notes folder writes. Notes that a host
-    /// keeps have none.
-    pub fn update_settings(
-        &mut self,
-        update: impl FnOnce(&mut Settings),
-    ) -> Result<(), StoreError> {
-        self.storage.update_settings(update)
     }
 }
 
@@ -1586,18 +1554,6 @@ fn conflicted_copy_name(name: &str) -> String {
     format!("{name} (conflicted copy {year:04}-{month:02}-{day:02})")
 }
 
-/// [`Store::open`] over the settings file as it stands, the way a launch reads it.
-#[cfg(any(test, feature = "test-support"))]
-#[cfg_attr(coverage_nightly, coverage(off))]
-#[doc(hidden)]
-pub fn open_reading_settings(
-    directory: PathBuf,
-    settings_path: PathBuf,
-) -> Result<(Store, Library), StoreError> {
-    let settings = Settings::read(&settings_path).unwrap_or_default();
-    Store::open(directory, settings_path, settings)
-}
-
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
@@ -1608,7 +1564,7 @@ mod tests {
     fn open(root: &Path) -> (Store, Library) {
         let notes = root.join("notes");
         fs::create_dir_all(&notes).unwrap();
-        open_reading_settings(notes, root.join("settings.json")).unwrap()
+        Store::open(notes, root).unwrap()
     }
     fn fixture(root: &Path, name: &str, text: &[u8]) -> PathBuf {
         let path = root.join("notes").join(name);
@@ -1669,7 +1625,7 @@ mod tests {
             let id = library.active_id.clone();
             library.set_document(&id, doc::from_markdown("Local"));
             fs::write(&path, b"External").unwrap();
-            assert!(store.save(&library, &Preferences::default()).is_err());
+            assert!(store.save(&library).is_err());
             let changes = if incremental {
                 store.refresh_paths(&[path])
             } else {
@@ -1825,7 +1781,7 @@ mod tests {
         let added = fixture(root.path(), "dropped.md", b"External addition");
         let changes = store.refresh_paths(std::slice::from_ref(&added)).unwrap();
         assert_eq!(changes.len(), 1);
-        store.save(&library, &Preferences::default()).unwrap();
+        store.save(&library).unwrap();
         assert_eq!(fs::read(&added).unwrap(), b"External addition");
         assert_eq!(store.files.len(), 2);
     }
@@ -1840,7 +1796,7 @@ mod tests {
         fs::write(&path, b"Changed elsewhere").unwrap();
         // The refusal is reported as a kept note, not as a failed save: a failed
         // save would hold up every barrier until the deletion went through.
-        store.save(&library, &Preferences::default()).unwrap();
+        store.save(&library).unwrap();
         assert_eq!(store.kept(), std::slice::from_ref(&id));
         assert_eq!(fs::read(&path).unwrap(), b"Changed elsewhere");
         assert!(store.files.contains_key(&id));
@@ -1855,7 +1811,7 @@ mod tests {
         library.set_document(&id, doc::from_markdown("Local changes"));
         fs::remove_file(&path).unwrap();
         fs::remove_dir(path.parent().unwrap()).unwrap();
-        assert!(store.save(&library, &Preferences::default()).is_err());
+        assert!(store.save(&library).is_err());
         assert_eq!(store.files[&id].text, "Original");
         assert!(!store.pending.contains(&id));
         assert!(!store.disk_won.contains(&id));
@@ -1942,7 +1898,7 @@ mod tests {
             let manifest = manifest_path(root.path());
             fs::write(&manifest, newer).unwrap();
             let notes = root.path().join("notes");
-            let Err(error) = open_reading_settings(notes, root.path().join("settings.json")) else {
+            let Err(error) = Store::open(notes, root.path()) else {
                 panic!("a newer manifest opened");
             };
             assert!(error.to_string().contains("newer version"), "{error}");
@@ -1980,7 +1936,7 @@ mod tests {
         let (mut store, mut library) = open(root.path());
         let id = library.active_id.clone();
         library.notes[0].pinned = true;
-        store.save(&library, &Preferences::default()).unwrap();
+        store.save(&library).unwrap();
         let path = store.paths()[0].1.clone();
         fs::remove_file(&path).unwrap();
         assert!(matches!(
@@ -2002,7 +1958,7 @@ mod tests {
     fn a_missing_folder_is_refused() {
         let root = tempfile::tempdir().unwrap();
         let missing = root.path().join("notes");
-        let error = match open_reading_settings(missing, root.path().join("settings.json")) {
+        let error = match Store::open(missing, root.path()) {
             Err(error) => error,
             Ok(_) => panic!("expected missing folder to be refused"),
         };
@@ -2021,7 +1977,7 @@ mod tests {
         let (mut store, mut library) = open(root.path());
         let id = library.active_id.clone();
         library.notes[0].pinned = true;
-        store.save(&library, &Preferences::default()).unwrap();
+        store.save(&library).unwrap();
         assert_eq!(fs::read(&path).unwrap(), bytes);
         assert_eq!(fs::metadata(&path).unwrap().modified().unwrap(), modified);
         assert!(!root.path().join("notes/.markraft").exists());
@@ -2047,7 +2003,7 @@ mod tests {
             &id,
             doc::from_markdown("Keep This Name\n\nchanged [site][s]\n\n[s]: https://example.com"),
         );
-        store.save(&library, &Preferences::default()).unwrap();
+        store.save(&library).unwrap();
         assert_eq!(
             fs::read_to_string(&path).unwrap(),
             "\u{feff}---\r\nid: custom\r\n# comment\r\n---\r\n\r\nKeep This Name\r\n\r\nchanged [site][s]\r\n\r\n[s]: https://example.com\r\n"
@@ -2110,7 +2066,7 @@ mod tests {
         let id = library.active_id.clone();
         library.set_document(&id, doc::from_markdown("Local"));
         fs::write(&path, b"External\n").unwrap();
-        assert!(store.save(&library, &Preferences::default()).is_err());
+        assert!(store.save(&library).is_err());
         assert_eq!(fs::read(&path).unwrap(), b"External\n");
         assert!(store.conflicts().contains(&id));
         let copies = conflicted_copies_beside(&path);
@@ -2131,7 +2087,7 @@ mod tests {
         library.set_document(&id, doc::from_markdown("Local"));
         fs::remove_file(&path).unwrap();
         store.refresh().unwrap();
-        assert!(store.save(&library, &Preferences::default()).is_err());
+        assert!(store.save(&library).is_err());
         assert!(!path.exists());
         let copies = conflicted_copies_beside(&path);
         assert_eq!(copies.len(), 1);
@@ -2149,7 +2105,7 @@ mod tests {
         assert_eq!(library.notes.len(), 2);
         assert!(library.notes.iter().all(|n| n.read_only.is_some()));
         // Unchanged read-only notes are left alone on save.
-        store.save(&library, &Preferences::default()).unwrap();
+        store.save(&library).unwrap();
         assert_eq!(fs::read(&path).unwrap(), b"invalid\xff");
         // Edits are refused by the library before a write is attempted.
         let id = library.active_id.clone();
@@ -2166,12 +2122,12 @@ mod tests {
         let id = library.active_id.clone();
         library.workspace.new_note_directory = "inbox".into();
         library.set_document(&id, doc::from_markdown("Title"));
-        store.save(&library, &Preferences::default()).unwrap();
+        store.save(&library).unwrap();
         let path = store.paths()[0].1.clone();
         assert_eq!(fs::read_to_string(&path).unwrap(), "Title\n");
         assert!(path.ends_with("inbox/Title.md"));
         library.set_document(&id, doc::from_markdown("Changed"));
-        store.save(&library, &Preferences::default()).unwrap();
+        store.save(&library).unwrap();
         assert_eq!(store.paths()[0].1, path);
         assert_eq!(fs::read_to_string(&path).unwrap(), "Changed\n");
     }
@@ -2214,7 +2170,7 @@ mod tests {
         let (mut store, mut library) = open(root.path());
         let id = library.active_id.clone();
         library.notes[0].pinned = true;
-        store.save(&library, &Preferences::default()).unwrap();
+        store.save(&library).unwrap();
         let renamed = store.rename(&id, "Meeting notes").unwrap();
         assert_eq!(renamed, path.with_file_name("Meeting notes.md"));
         assert!(!path.exists());
@@ -2231,7 +2187,7 @@ mod tests {
         // An edit afterwards keeps the filename; renaming is explicit.
         library.notes[0].path = Some(renamed.clone());
         library.set_document(&id, doc::from_markdown("Meeting notes, revised"));
-        store.save(&library, &Preferences::default()).unwrap();
+        store.save(&library).unwrap();
         assert_eq!(store.paths()[0].1, renamed);
         assert_eq!(
             fs::read_to_string(&renamed).unwrap().trim_end(),
@@ -2322,9 +2278,9 @@ mod tests {
         let id = library.active_id.clone();
         let original = library.active_note().document.clone();
         library.set_document(&id, doc::from_markdown("# Title\n\nchanged"));
-        store.save(&library, &Preferences::default()).unwrap();
+        store.save(&library).unwrap();
         library.set_document(&id, original);
-        store.save(&library, &Preferences::default()).unwrap();
+        store.save(&library).unwrap();
         assert_eq!(fs::read(&path).unwrap(), b"Title\n=====\n\noriginal\n\n");
     }
     /// A tree that differs from the saved one but writes the same characters —
@@ -2356,7 +2312,7 @@ mod tests {
             .unwrap();
         assert_ne!(library.active_note().document, spelled);
         library.set_document(&id, spelled);
-        store.save(&library, &Preferences::default()).unwrap();
+        store.save(&library).unwrap();
         assert_eq!(fs::read(&path).unwrap(), text);
         assert!(
             !store
@@ -2375,7 +2331,7 @@ mod tests {
         let id = library.active_id.clone();
         library.set_document(&id, doc::from_markdown("Local"));
         fs::write(&path, b"External").unwrap();
-        assert!(store.save(&library, &Preferences::default()).is_err());
+        assert!(store.save(&library).is_err());
         assert_eq!(fs::read(&path).unwrap(), b"External");
         assert!(store.conflicts().contains(&id));
         let copies = conflicted_copies_beside(&path);
@@ -2390,7 +2346,7 @@ mod tests {
         );
         // A later save with the disk text adopted writes cleanly.
         library.set_document(&id, doc::from_markdown("External"));
-        store.save(&library, &Preferences::default()).unwrap();
+        store.save(&library).unwrap();
         assert!(store.conflicts().is_empty());
     }
     /// A queued save and the flush behind it can both see one conflict. The second
@@ -2404,14 +2360,14 @@ mod tests {
         let id = library.active_id.clone();
         library.set_document(&id, doc::from_markdown("Local"));
         fs::write(&path, b"External").unwrap();
-        assert!(store.save(&library, &Preferences::default()).is_err());
-        assert!(store.save(&library, &Preferences::default()).is_err());
+        assert!(store.save(&library).is_err());
+        assert!(store.save(&library).is_err());
         let copies = conflicted_copies_beside(&path);
         assert_eq!(copies.len(), 1, "{copies:?}");
         assert_eq!(fs::read_to_string(&copies[0]).unwrap().trim_end(), "Local");
         // Different text is a different conflict, and gets its own copy.
         library.set_document(&id, doc::from_markdown("Local, revised"));
-        assert!(store.save(&library, &Preferences::default()).is_err());
+        assert!(store.save(&library).is_err());
         assert_eq!(conflicted_copies_beside(&path).len(), 2);
     }
     /// A leftover draft nobody can read is discarded rather than kept forever as a
@@ -2439,7 +2395,7 @@ mod tests {
         let id = library.active_id.clone();
         library.notes[0].path = Some(path.clone());
         library.set_document(&id, doc::from_markdown("Exact place"));
-        store.save(&library, &Preferences::default()).unwrap();
+        store.save(&library).unwrap();
         assert_eq!(fs::read_to_string(path).unwrap(), "Exact place\n");
         assert_eq!(fs::read_dir(root.path().join("notes")).unwrap().count(), 0);
     }
@@ -2490,7 +2446,7 @@ mod tests {
         fs::set_permissions(&folder, fs::Permissions::from_mode(0o755)).unwrap();
         let (mut store, mut library) = open(root.path());
         let id = library.new_note(doc::from_markdown("Fresh note"));
-        store.save(&library, &Preferences::default()).unwrap();
+        store.save(&library).unwrap();
         let path = store.files.get(&id).unwrap().note.path.clone().unwrap();
         assert_eq!(
             fs::metadata(&path).unwrap().permissions().mode() & 0o777,
@@ -2499,7 +2455,7 @@ mod tests {
         );
         fs::set_permissions(&folder, fs::Permissions::from_mode(0o700)).unwrap();
         let private = library.new_note(doc::from_markdown("Private note"));
-        store.save(&library, &Preferences::default()).unwrap();
+        store.save(&library).unwrap();
         let path = store
             .files
             .get(&private)
@@ -2523,13 +2479,13 @@ mod tests {
         library.set_document(&id, doc::from_markdown("Dirty local"));
         fs::write(&path, b"Disk").unwrap();
         store.refresh().unwrap();
-        assert!(store.save(&library, &Preferences::default()).is_err());
+        assert!(store.save(&library).is_err());
         assert_eq!(store.conflicts(), vec![id.clone()]);
         // Acknowledge the disk win, then adopt the store's disk note so a later save is clean.
         store.acknowledge(std::slice::from_ref(&id));
         let disk = store.files.get(&id).unwrap().note.clone();
         library.adopt(disk);
-        store.save(&library, &Preferences::default()).unwrap();
+        store.save(&library).unwrap();
         assert!(store.conflicts().is_empty());
         assert_eq!(fs::read_to_string(path).unwrap().trim(), "Disk");
     }
@@ -2616,7 +2572,7 @@ mod tests {
         let (mut store, mut library) = open(root.path());
         let id = library.active_id.clone();
         library.set_document(&id, doc::from_markdown("Q3 #planning\n\nbody"));
-        store.save(&library, &Preferences::default()).unwrap();
+        store.save(&library).unwrap();
         assert_eq!(
             markdown_files(root.path()),
             [root.path().join("notes/Q3 planning.md")]
@@ -2631,7 +2587,7 @@ mod tests {
         library.workspace.new_note_name = crate::storage::NoteNaming::DateTime;
         let id = library.new_note(doc::from_markdown("Meeting notes"));
         let created = library.note(&id).unwrap().created_at;
-        store.save(&library, &Preferences::default()).unwrap();
+        store.save(&library).unwrap();
         let path = store.files.get(&id).unwrap().note.path.clone().unwrap();
         let local = created.saturating_add_signed(crate::platform::local_utc_offset() * 1000);
         assert_eq!(
@@ -2646,7 +2602,7 @@ mod tests {
         let id = library.new_note(doc::from_markdown("Draft text"));
         let target = root.path().join("notes/draft.md");
         library.notes.iter_mut().find(|n| n.id == id).unwrap().path = Some(target.clone());
-        store.save(&library, &Preferences::default()).unwrap();
+        store.save(&library).unwrap();
         let path = store.files.get(&id).unwrap().note.path.clone().unwrap();
         assert_eq!(path, fs::canonicalize(&target).unwrap());
         assert_eq!(fs::read_to_string(&path).unwrap(), "Draft text\n");
@@ -2660,12 +2616,12 @@ mod tests {
             let id = library.new_note(doc::from_markdown("Draft text"));
             let target = root.path().join("notes/Draft text.md");
             library.notes.iter_mut().find(|n| n.id == id).unwrap().path = Some(target.clone());
-            store.save(&library, &Preferences::default()).unwrap();
+            store.save(&library).unwrap();
             match discard {
                 "trash" => assert!(library.delete(&id)),
                 _ => library.remove(&id),
             }
-            store.save(&library, &Preferences::default()).unwrap();
+            store.save(&library).unwrap();
             drop(store);
             let (_, library) = open(root.path());
             if discard == "trash" {
@@ -2698,7 +2654,7 @@ mod tests {
             .clone();
         assert!(library.delete(&id));
         assert!(library.note(&id).is_none());
-        store.save(&library, &Preferences::default()).unwrap();
+        store.save(&library).unwrap();
         assert!(!gone.exists());
         assert!(path.exists());
         assert_eq!(library.notes.len(), 1);
@@ -2713,7 +2669,7 @@ mod tests {
         let target = root.path().join("elsewhere/New note.md");
         fs::create_dir_all(target.parent().unwrap()).unwrap();
         library.notes.iter_mut().find(|n| n.id == id).unwrap().path = Some(target.clone());
-        store.save(&library, &Preferences::default()).unwrap();
+        store.save(&library).unwrap();
         drop(store);
         let (_, library) = open(root.path());
         assert!(library.note(&id).is_some());
@@ -2727,11 +2683,11 @@ mod tests {
         let path = fixture(root.path(), "occupied.md", b"Existing");
         library.notes[0].path = Some(path.clone());
         library.set_document(&id, doc::from_markdown("Draft"));
-        assert!(store.save(&library, &Preferences::default()).is_err());
+        assert!(store.save(&library).is_err());
         assert!(store.conflicts().is_empty());
         assert!(!store.pending.contains(&id));
         library.notes[0].path = Some(root.path().join("notes/free.md"));
-        store.save(&library, &Preferences::default()).unwrap();
+        store.save(&library).unwrap();
         assert_eq!(fs::read(path).unwrap(), b"Existing");
         assert!(
             !store
@@ -2776,7 +2732,7 @@ mod tests {
                 doc::from_markdown("# Changed\n\nText with [a link](https://example.com)."),
             );
             let start = std::time::Instant::now();
-            store.save(&library, &Preferences::default()).unwrap();
+            store.save(&library).unwrap();
             let save = start.elapsed();
             eprintln!(
                 "workspace_count={count} cold_ms={} incremental_ms={} save_ms={}",
@@ -2794,7 +2750,7 @@ mod tests {
         let id = library.active_id.clone();
         library.set_document(&id, doc::from_markdown("Local"));
         fs::write(&path, b"Disk").unwrap();
-        assert!(store.save(&library, &Preferences::default()).is_err());
+        assert!(store.save(&library).is_err());
         let copies = conflicted_copies_beside(&path);
         assert_eq!(copies.len(), 1);
         store.reload().unwrap();

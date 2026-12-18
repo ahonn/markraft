@@ -7,7 +7,7 @@ use gpui::{Action, KeyContext, Keystroke, TestAppContext};
 // Vim's normal mode edits the note, and what it does is saved.
 #[gpui::test]
 fn vim_edits_reach_the_file(cx: &mut TestAppContext) {
-    let mut h = open_with(cx, &[("v.md", "abc\n")], |p| p.vim_mode = true);
+    let mut h = open_with(cx, &[("v.md", "abc\n")], |p| p.editor.vim_mode = true);
     // Vim starts in normal mode; Escape there would hide the window.
     h.keys("cmd-up");
     h.type_text("x");
@@ -20,7 +20,9 @@ fn vim_edits_reach_the_file(cx: &mut TestAppContext) {
 // operator with a motion, undo and redo, a count, and a visual delete.
 #[gpui::test]
 fn vim_keys_reach_the_note_through_the_real_bindings(cx: &mut TestAppContext) {
-    let mut h = open_with(cx, &[("v.md", "one two three\n")], |p| p.vim_mode = true);
+    let mut h = open_with(cx, &[("v.md", "one two three\n")], |p| {
+        p.editor.vim_mode = true
+    });
     h.keys("cmd-up");
     h.keys("d w");
     assert_eq!(h.markdown(), "two three");
@@ -40,12 +42,14 @@ fn vim_keys_reach_the_note_through_the_real_bindings(cx: &mut TestAppContext) {
 // is the path the unit tests over a bare state cannot take.
 #[gpui::test]
 fn vim_j_leaves_a_final_code_block_and_table_as_the_arrow_does(cx: &mut TestAppContext) {
-    let mut h = open_with(cx, &[("c.md", "```\n1\n2\n```\n")], |p| p.vim_mode = true);
+    let mut h = open_with(cx, &[("c.md", "```\n1\n2\n```\n")], |p| {
+        p.editor.vim_mode = true
+    });
     h.keys("cmd-up j j i");
     h.type_text("8");
     assert_eq!(h.markdown(), "```\n1\n2\n```\n\n8");
     let mut h = open_with(cx, &[("t.md", "| 1 | 2 |\n| - | - |\n| 3 | 4 |\n")], |p| {
-        p.vim_mode = true
+        p.editor.vim_mode = true
     });
     h.keys("cmd-up j j i");
     h.type_text("8");
@@ -57,7 +61,7 @@ fn vim_j_leaves_a_final_code_block_and_table_as_the_arrow_does(cx: &mut TestAppC
 #[gpui::test]
 fn vim_text_objects_reach_the_note_through_the_real_bindings(cx: &mut TestAppContext) {
     let mut h = open_with(cx, &[("o.md", "one two f(x, y) say \"hi\"\n")], |p| {
-        p.vim_mode = true
+        p.editor.vim_mode = true
     });
     h.keys("cmd-up w d i w");
     assert_eq!(h.markdown(), "one  f(x, y) say \"hi\"");
@@ -84,7 +88,7 @@ fn action_labels(h: &mut super::harness::Harness<'_>) -> Option<Vec<String>> {
 // only the commands vim has names for, the one it names first, so Return runs it.
 #[gpui::test]
 fn vim_colon_runs_the_command_it_names(cx: &mut TestAppContext) {
-    let mut h = open_with(cx, &[("c.md", "one two\n")], |p| p.vim_mode = true);
+    let mut h = open_with(cx, &[("c.md", "one two\n")], |p| p.editor.vim_mode = true);
     h.keys("cmd-up :");
     let all = action_labels(&mut h).expect("the panel is open");
     assert!(all.contains(&"Save Now".to_owned()) && all.contains(&"Hide Window".to_owned()));
@@ -122,7 +126,7 @@ fn vim_colon_runs_the_command_it_names(cx: &mut TestAppContext) {
 // `:` is text, not a command line, in Insert mode.
 #[gpui::test]
 fn vim_colon_commands_keep_to_the_command_line(cx: &mut TestAppContext) {
-    let mut h = open_with(cx, &[("c.md", "one\n")], |p| p.vim_mode = true);
+    let mut h = open_with(cx, &[("c.md", "one\n")], |p| p.editor.vim_mode = true);
     h.keys("cmd-k");
     h.type_text("Hide Window");
     assert_eq!(action_labels(&mut h), Some(Vec::new()));
@@ -138,7 +142,7 @@ fn vim_colon_commands_keep_to_the_command_line(cx: &mut TestAppContext) {
 // hide a window, so a hide here would fail the test outright.
 #[gpui::test]
 fn vim_escape_in_normal_mode_stays_put_quietly(cx: &mut TestAppContext) {
-    let mut h = open_with(cx, &[("e.md", "one\n")], |p| p.vim_mode = true);
+    let mut h = open_with(cx, &[("e.md", "one\n")], |p| p.editor.vim_mode = true);
     h.keys("cmd-up i escape escape escape");
     let notice = h.app.update(h.cx, |app, _| app.test_notice());
     assert_eq!(notice, None);
@@ -153,7 +157,7 @@ fn vim_escape_in_normal_mode_stays_put_quietly(cx: &mut TestAppContext) {
 #[gpui::test]
 fn every_vim_binding_is_what_its_keys_run_in_each_mode(cx: &mut TestAppContext) {
     let mut h = open_with(cx, &[("m.md", "one (two) \"three\"\n")], |p| {
-        p.vim_mode = true
+        p.editor.vim_mode = true
     });
     h.keys("cmd-up");
     for (enter, mode, operator) in [
@@ -247,7 +251,7 @@ fn cmd_w_hides_the_window_in_every_mode_but_closes_settings_first(cx: &mut TestA
             .is_some_and(|action| action.partial_eq(&HideWindow))
     };
 
-    let mut h = open_with(cx, &[("w.md", "abc\n")], |p| p.vim_mode = true);
+    let mut h = open_with(cx, &[("w.md", "abc\n")], |p| p.editor.vim_mode = true);
     h.keys("cmd-up");
     for (enter, mode) in [("", "normal"), ("i", "insert")] {
         if !enter.is_empty() {
@@ -271,7 +275,7 @@ fn cmd_w_hides_the_window_in_every_mode_but_closes_settings_first(cx: &mut TestA
     }
     drop(h);
 
-    let mut h = open_with(cx, &[("w.md", "abc\n")], |p| p.vim_mode = false);
+    let mut h = open_with(cx, &[("w.md", "abc\n")], |p| p.editor.vim_mode = false);
     let (stack, vim_mode) = settled_stack(&mut h);
     assert_eq!(vim_mode, None);
     let runs = cmd_w_runs(&mut h, &stack);

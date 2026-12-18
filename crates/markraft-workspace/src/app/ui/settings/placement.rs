@@ -1,6 +1,6 @@
 //! Restore a Settings window using display-local coordinates on macOS.
 use super::{HEIGHT, WIDTH};
-use crate::storage::SettingsWindowPlacement;
+use crate::settings::SettingsWindowPlacement;
 use gpui::{Bounds, DisplayId, Pixels, PlatformDisplay, Point, Size, point, px, size};
 use std::rc::Rc;
 

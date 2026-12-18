@@ -450,7 +450,7 @@ impl MenuBuilder<'_> {
     }
 
     fn setting(&mut self, label: &str, setting: TextCheckingSetting) -> Row {
-        let value = self.app.preferences.text_checking.get(setting);
+        let value = self.app.preferences.editor.text_checking.get(setting);
         self.item(label, MenuAction::CheckSetting(setting), true, Some(value))
     }
 
@@ -537,7 +537,7 @@ impl MenuBuilder<'_> {
             && editor.context_is_prose(request)
         {
             suggestions = self.checked_rows(editor, request, &text.text, &checker, writable);
-            if self.app.preferences.text_checking.data_detectors {
+            if self.app.preferences.editor.text_checking.data_detectors {
                 suggestions.extend(self.detected_data_row(editor, request, &checker));
             }
         }
@@ -580,7 +580,7 @@ impl MenuBuilder<'_> {
             text,
             CheckOptions {
                 spelling: true,
-                grammar: self.app.preferences.text_checking.grammar,
+                grammar: self.app.preferences.editor.text_checking.grammar,
                 links: true,
                 data_detectors: false,
                 ..Default::default()
@@ -625,7 +625,7 @@ impl MenuBuilder<'_> {
                     rows.extend(self.spelling_word(&word, false));
                 }
             }
-            if self.app.preferences.text_checking.data_detectors
+            if self.app.preferences.editor.text_checking.data_detectors
                 && !matches!(request.target, ContextTarget::Link { .. })
                 && let Some(url) = check.url
             {

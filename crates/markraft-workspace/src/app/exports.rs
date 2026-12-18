@@ -104,9 +104,9 @@ impl WorkspaceView {
             title: note.title(),
             base: None,
             image_root: markraft_media::ImageRoot::None,
-            remote_images: self.preferences.remote_images,
+            remote_images: self.preferences.editor.remote_images,
             assets: Default::default(),
-            auto_number_equations: self.preferences.auto_number_equations,
+            auto_number_equations: self.preferences.editor.auto_number_equations,
             i18n: self.i18n.clone(),
         };
         let note_path = note.path.clone();
@@ -114,7 +114,7 @@ impl WorkspaceView {
             persistence.snapshot_async(
                 note.clone(),
                 self.notes.library.generation(),
-                self.preferences.auto_number_equations,
+                self.preferences.editor.auto_number_equations,
             )
         });
         let house = self.house.clone();

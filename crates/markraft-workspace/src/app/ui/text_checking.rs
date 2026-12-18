@@ -327,14 +327,14 @@ impl WorkspaceView {
         let Ok((session, mut commands)) = CheckingPanelSession::attach(
             window,
             &checker,
-            self.preferences.text_checking,
+            self.preferences.editor.text_checking,
             editable,
         ) else {
             return;
         };
         session.update(
             0,
-            self.preferences.text_checking,
+            self.preferences.editor.text_checking,
             editable,
             editor
                 .read(cx)
@@ -458,12 +458,12 @@ impl WorkspaceView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let mut settings = self.preferences.text_checking;
+        let mut settings = self.preferences.editor.text_checking;
         for (setting, value) in changes {
             settings.set(setting, value);
         }
-        if settings != self.preferences.text_checking {
-            self.set_preference(crate::storage::Pref::TextChecking(settings), window, cx);
+        if settings != self.preferences.editor.text_checking {
+            self.set_preference(crate::settings::Pref::TextChecking(settings), window, cx);
         }
     }
 
@@ -487,7 +487,7 @@ impl WorkspaceView {
             target.request = request;
             target.session.update(
                 target.generation,
-                self.preferences.text_checking,
+                self.preferences.editor.text_checking,
                 editable,
                 text.encode_utf16().count(),
             );
@@ -516,7 +516,7 @@ impl WorkspaceView {
         let Some(text) = editor.read(cx).context_text(request) else {
             return false;
         };
-        let settings = self.preferences.text_checking;
+        let settings = self.preferences.editor.text_checking;
         let options = match kind {
             SubstitutionKind::Quotes => CheckOptions {
                 quotes: true,
@@ -632,9 +632,9 @@ impl WorkspaceView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let mut settings = self.preferences.text_checking;
+        let mut settings = self.preferences.editor.text_checking;
         settings.set(setting, !settings.get(setting));
-        self.set_preference(crate::storage::Pref::TextChecking(settings), window, cx);
+        self.set_preference(crate::settings::Pref::TextChecking(settings), window, cx);
     }
 
     pub(in crate::app) fn schedule_text_checking(
@@ -652,7 +652,7 @@ impl WorkspaceView {
             return;
         };
         let editor = self.editor();
-        let settings = self.preferences.text_checking;
+        let settings = self.preferences.editor.text_checking;
         let smart_enabled = settings.quotes
             || settings.dashes
             || settings.replacements
@@ -994,20 +994,20 @@ mod tests {
         cx: &mut gpui::TestAppContext,
     ) {
         let h = crate::e2e::harness::open_with(cx, &[("note.md", "hello")], |preferences| {
-            preferences.text_checking.grammar = false;
-            preferences.text_checking.quotes = false;
+            preferences.editor.text_checking.grammar = false;
+            preferences.editor.text_checking.quotes = false;
         });
         let app = h.app.clone();
         h.cx.update(|window, cx| {
             app.update(cx, |app, cx| {
-                let before = app.preferences.text_checking;
+                let before = app.preferences.editor.text_checking;
                 app.apply_panel_settings(vec![(TextCheckingSetting::Grammar, true)], window, cx);
                 app.apply_panel_settings(vec![(TextCheckingSetting::Grammar, true)], window, cx);
                 app.apply_panel_settings(vec![(TextCheckingSetting::Quotes, true)], window, cx);
                 let mut expected = before;
                 expected.grammar = true;
                 expected.quotes = true;
-                assert_eq!(app.preferences.text_checking, expected);
+                assert_eq!(app.preferences.editor.text_checking, expected);
                 app.apply_panel_settings(
                     vec![
                         (TextCheckingSetting::Grammar, false),
@@ -1018,7 +1018,7 @@ mod tests {
                 );
                 expected.grammar = false;
                 expected.replacements = false;
-                assert_eq!(app.preferences.text_checking, expected);
+                assert_eq!(app.preferences.editor.text_checking, expected);
                 assert_eq!(app.editor().read(cx).text(), "hello");
             });
         });

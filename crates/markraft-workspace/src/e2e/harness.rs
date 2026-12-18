@@ -4,7 +4,7 @@
 
 use crate::app::{WorkspaceView, bind_app_keys};
 
-use crate::storage::Preferences;
+use crate::settings::Preferences;
 
 use crate::vault::Store;
 use gpui::{Entity, TestAppContext, VisualTestContext};
@@ -69,14 +69,9 @@ pub(crate) fn open_with<'a>(
         markraft_vim::bind_keys(cx);
         bind_app_keys(cx);
     });
-    let (store, library) = Store::open(
-        notes.clone(),
-        settings.clone(),
-        crate::storage::Settings::default(),
-    )
-    .expect("the store");
-    let mut preferences = Preferences::default();
-    configure(&mut preferences);
+    let (store, library) = Store::open(notes.clone(), root.path()).expect("the store");
+    let mut settings = crate::settings::SettingsFile::read(settings);
+    settings.update(|settings| configure(&mut settings.preferences));
     let directory = store.directory().unwrap_or(&notes).to_owned();
     let (app, cx) = cx.add_window_view(|window, cx| {
         WorkspaceView::new(
@@ -85,7 +80,6 @@ pub(crate) fn open_with<'a>(
                 settings,
                 Some(store),
                 library,
-                preferences,
                 crate::app::Services::headless(),
             ),
             window,
@@ -121,7 +115,7 @@ pub(crate) fn open_records<'a>(
     let mut preferences = Preferences::default();
     configure(&mut preferences);
     let options = crate::WorkspaceOptions {
-        preferences: preferences.editor(),
+        preferences: preferences.editor.clone(),
         ..Default::default()
     };
     let mut harness = open_backend_with(cx, Box::new(backend.clone()), options);
@@ -192,7 +186,7 @@ impl Harness<'_> {
     }
 
     /// Change one preference as the Settings window does, while notes are open.
-    pub(crate) fn set_preference(&mut self, pref: crate::storage::Pref) {
+    pub(crate) fn set_preference(&mut self, pref: crate::settings::Pref) {
         let app = self.app.clone();
         self.cx.update(|window, cx| {
             app.update(cx, |app, cx| app.test_set_preference(pref, window, cx))
@@ -209,7 +203,7 @@ impl Harness<'_> {
         let path = self._root.path().join("settings.json");
         let mut read = None;
         self.wait_until(|_| {
-            read = crate::storage::Settings::read(&path)
+            read = crate::settings::Settings::read(&path)
                 .ok()
                 .map(|settings| settings.preferences);
             read.as_ref().is_some_and(&ready)

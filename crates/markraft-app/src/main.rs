@@ -13,9 +13,10 @@ mod updater;
 use gpui::*;
 use instance::{Instance, Launch, Request};
 use markraft_workspace::WorkspaceView;
+use markraft_workspace::standalone::settings::SettingsFile;
 use platform::Platform;
 use std::{env, path::PathBuf};
-use storage::{Library, Settings, notes_folder_matches, resolve_notes_folder};
+use storage::{Library, notes_folder_matches, resolve_notes_folder};
 use vault::Store;
 
 const HELP: &str = "\
@@ -98,39 +99,37 @@ fn main() {
     // After the handover, because this read is what sets a damaged settings file
     // aside — a second launch that is only passing a request along must not move
     // the file this one is using, and its notice would have nowhere to be shown.
-    let mut settings = Settings::read(&settings_path).unwrap_or_default();
+    let mut settings = SettingsFile::read(settings_path.clone());
     let (mut file_access, mut access_notices) = file_access::FileAccess::load(&settings_path);
-    access_notices.extend(file_access.restore(&mut settings));
+    access_notices.extend(settings.update(|settings| file_access.restore(settings)));
     // After the handover too: a launch that only passes a request along must
     // not take the notice from the one that will show it.
     let crash_notice = crash_reports.as_deref().and_then(crash::take_notice);
-    let settings_notice = settings.recovery_notice();
-    let preferences = settings.preferences.clone();
+    let settings_notice = settings.settings().recovery_notice();
+    let preferences = settings.settings().preferences.clone();
     if restore_files {
         // Only the primary process restores the previous session. A second
         // ordinary launch just raises the current one. Queue individual paths
         // so a saved session is not constrained by the IPC batch byte limit.
         let sender = instance.sender();
-        for path in &settings.open_files {
+        for path in &settings.settings().open_files {
             if let Err(error) = sender.send(Request::OpenPaths(vec![path.clone()])) {
                 log::warn!("could not reopen {}: {error}", path.display());
             }
         }
     }
     let home = env::var_os("HOME").map(PathBuf::from);
-    let directory = resolve_notes_folder(directory, settings.notes_folder.clone(), home.as_deref())
+    let stored = settings.settings().notes_folder.clone();
+    let directory = resolve_notes_folder(directory, stored.clone(), home.as_deref())
         .unwrap_or_else(|error| fail(&error.to_string()));
-    let opened = Store::open(directory.clone(), settings_path.clone(), settings.clone());
+    let opened = Store::open(directory.clone(), settings.directory());
     let (store, library, error) = match opened {
-        Ok((mut store, library)) => {
+        Ok((store, library)) => {
             // Remember --dir, the default folder, or a path that only matched
             // after canonicalization.
             let folder = store.directory().unwrap_or(&directory).to_owned();
-            if !notes_folder_matches(settings.notes_folder.as_deref(), &folder)
-                && let Err(error) =
-                    store.update_settings(|settings| settings.notes_folder = Some(folder))
-            {
-                log::warn!("could not remember the notes folder: {error}");
+            if !notes_folder_matches(stored.as_deref(), &folder) {
+                settings.update(|settings| settings.notes_folder = Some(folder));
             }
             (Some(store), library, None)
         }
@@ -150,7 +149,10 @@ fn main() {
         markraft_workspace::bind_workspace_keys(cx);
         // The application, rather than an embedded pane, owns process-wide Quit.
         cx.bind_keys([KeyBinding::new("cmd-q", app::Quit, None)]);
-        host::set_app_menus(&locale::I18n::for_preference(&preferences.language), cx);
+        host::set_app_menus(
+            &locale::I18n::for_preference(&preferences.editor.language),
+            cx,
+        );
         cx.set_reduce_motion(Platform::system_reduce_motion());
         let platform = Platform::new();
         let size = size(px(480.), px(320.));
@@ -196,10 +198,9 @@ fn main() {
                     let mut view = WorkspaceView::standalone(
                         StandaloneParts {
                             path: Some(directory),
-                            settings_path,
+                            settings,
                             store,
                             library,
-                            preferences,
                             error,
                             platform: platform.map(|p| {
                                 Box::new(p) as markraft_workspace::standalone::platform::Platform

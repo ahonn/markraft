@@ -2,10 +2,7 @@
 //! be built over the application's own window services, and to be shown, hidden
 //! and spoken through as its menu bar and shortcuts ask.
 use crate::{
-    WorkspaceView,
-    locale::Message,
-    storage::{Library, Preferences},
-    vault::Store,
+    WorkspaceView, locale::Message, settings::SettingsFile, storage::Library, vault::Store,
 };
 use file_access::FileAccess;
 use instance::Instance;
@@ -27,6 +24,10 @@ pub mod file_access {
 pub mod instance {
     pub use crate::instance::{Instance, Request, RequestSource};
 }
+/// The application's settings file, and what it holds.
+pub mod settings {
+    pub use crate::settings::{Preferences, Settings, SettingsFile};
+}
 /// The window services that the application provides, and what they report.
 pub mod platform {
     pub use crate::platform::{Platform, PlatformEvent, PlatformServices, Shortcut, debug_info};
@@ -42,11 +43,11 @@ use std::path::PathBuf;
 pub struct StandaloneParts {
     /// The notes folder, when one could be opened.
     pub path: Option<PathBuf>,
-    pub settings_path: PathBuf,
+    /// The settings file as the launch read it. The view writes it from then on.
+    pub settings: SettingsFile,
     /// `None` when the folder could not be opened. `error` then says why.
     pub store: Option<Store>,
     pub library: Library,
-    pub preferences: Preferences,
     pub error: Option<Message>,
     /// The menu bar, the shortcuts and the native window, or why they could not start.
     pub platform: Result<Platform, Message>,
@@ -81,10 +82,9 @@ impl Standalone for WorkspaceView {
         WorkspaceView::new(
             crate::app::Parts::over_store(
                 parts.path,
-                parts.settings_path,
+                parts.settings,
                 parts.store,
                 parts.library,
-                parts.preferences,
                 services,
             )
             .with_error(parts.error),

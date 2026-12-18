@@ -4,7 +4,7 @@
 
 use super::harness::{Harness, open, open_with};
 use crate::daily::DailySettings;
-use crate::storage::{Pref, Summon};
+use crate::settings::{Pref, Summon};
 use chrono::NaiveDate;
 use gpui::TestAppContext;
 use std::path::PathBuf;

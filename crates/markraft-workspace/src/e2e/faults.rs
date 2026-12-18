@@ -5,7 +5,7 @@
 
 use super::harness::{Harness, open, open_with};
 use crate::fs::faults::{Stage, inject};
-use crate::storage::Pref;
+use crate::settings::Pref;
 use gpui::TestAppContext;
 use std::io::ErrorKind;
 
@@ -138,9 +138,9 @@ fn a_settings_file_that_cannot_be_written_is_shown_and_retried(cx: &mut TestAppC
     drop(fault);
     h.set_preference(Pref::AutoPair(false));
     let saved = h
-        .saved_preferences(|saved| saved.vim_mode && !saved.auto_pair)
+        .saved_preferences(|saved| saved.editor.vim_mode && !saved.editor.auto_pair)
         .expect("a readable settings file");
-    assert!(saved.vim_mode && !saved.auto_pair);
+    assert!(saved.editor.vim_mode && !saved.editor.auto_pair);
     h.wait_until(|h| h.error().is_none());
     assert_eq!(h.error(), None);
 }

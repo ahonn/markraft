@@ -87,11 +87,11 @@ fn every_edit_in_the_corpus_leaves_a_note_a_file_can_hold(cx: &mut TestAppContex
 #[gpui::test]
 fn every_edit_with_breaks_spelled_as_spaces(cx: &mut TestAppContext) {
     sweep(cx, |p| {
-        p.hard_break = crate::storage::HardBreakStyle::Spaces
+        p.editor.hard_break = crate::storage::HardBreakStyle::Spaces
     });
 }
 
-fn sweep(cx: &mut TestAppContext, configure: fn(&mut crate::storage::Preferences)) {
+fn sweep(cx: &mut TestAppContext, configure: fn(&mut crate::settings::Preferences)) {
     let mut failures = Vec::new();
     let mut refused = Vec::new();
     let mut applied = 0;

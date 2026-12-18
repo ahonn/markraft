@@ -21,11 +21,7 @@ fn explicit_close_saves_and_releases_the_folder_state(cx: &mut TestAppContext) {
     h.wait_until(|_| result.borrow().is_some());
     assert!(result.borrow_mut().take().expect("close completes").is_ok());
     // The same state as the workspace held: its lock is what a close releases.
-    let reopened = crate::vault::Store::open(
-        h.notes.clone(),
-        h.root().join("settings.json"),
-        Default::default(),
-    );
+    let reopened = crate::vault::Store::open(h.notes.clone(), h.root());
     assert!(
         reopened.is_ok(),
         "close acknowledgement releases the lock on the folder's state"
@@ -89,7 +85,7 @@ fn an_open_save_panel_does_not_hold_back_a_close(cx: &mut TestAppContext) {
 #[gpui::test]
 fn mounting_another_workspace_does_not_change_existing_format_preferences(cx: &mut TestAppContext) {
     let mut h = open(cx, |preferences| {
-        preferences.bullet_marker = crate::storage::BulletMarker::Plus
+        preferences.editor.bullet_marker = crate::storage::BulletMarker::Plus
     });
     let other_root = tempfile::tempdir().unwrap();
     let folders = markraft_notes::NotesConfig::new(

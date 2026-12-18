@@ -8,7 +8,7 @@
 
 pub(crate) mod harness {
     pub(crate) use crate::e2e::harness::Harness;
-    use crate::storage::Preferences;
+    use crate::settings::Preferences;
     use gpui::TestAppContext;
 
     pub(crate) fn open(

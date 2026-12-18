@@ -4,7 +4,7 @@
 //! save workers, image loaders, and file watchers may still use it after a panel
 //! closes or a different note becomes active.
 
-use crate::{locale::Message, storage::Settings};
+use crate::{locale::Message, settings::Settings};
 use std::path::Path;
 
 #[cfg(any(feature = "sandbox", test))]
