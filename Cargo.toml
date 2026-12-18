@@ -32,8 +32,6 @@ markraft-media = { path = "crates/markraft-media" }
 markraft-syntax = { path = "crates/markraft-syntax" }
 markraft-gpui = { path = "crates/markraft-gpui" }
 markraft-vim = { path = "crates/markraft-vim" }
-markraft-notes = { path = "crates/markraft-notes" }
-markraft-workspace = { path = "crates/markraft-workspace", default-features = false }
 
 [profile.dev]
 debug = 1
