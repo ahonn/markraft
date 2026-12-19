@@ -132,6 +132,8 @@ pub(super) enum Role {
     Task {
         done: bool,
     },
+    /// What a ticked task item holds itself, apart from the lists nested in it.
+    DoneText,
     WikiLink,
     Formula,
     DisplayFormula,
@@ -179,6 +181,7 @@ fn class(role: Role) -> Option<String> {
         Role::CalloutTitle(_) => "callout-title".into(),
         Role::Task { done: true } => "task done".into(),
         Role::Task { done: false } => "task".into(),
+        Role::DoneText => "done-text".into(),
         Role::WikiLink => "wiki-link".into(),
         Role::Formula => "math".into(),
         Role::DisplayFormula => "math display".into(),
@@ -218,11 +221,8 @@ fn inline(palette: &Palette, role: Role) -> Option<String> {
             "border:1px solid {};padding:4px 10px;background:{}",
             palette.rule, palette.table_header
         ),
-        Role::Task { done: true } => format!(
-            "list-style:none;color:{};text-decoration:line-through",
-            palette.muted
-        ),
-        Role::Task { done: false } => "list-style:none".into(),
+        Role::Task { .. } => "list-style:none".into(),
+        Role::DoneText => format!("color:{};text-decoration:line-through", palette.muted),
         Role::WikiLink => format!("color:{}", palette.link),
         Role::DisplayFormula => "display:block;text-align:center".into(),
         Role::Formula | Role::EquationTag => return None,
@@ -315,7 +315,7 @@ th { background: var(--table-header); }
 img { max-width: 100%; height: auto; }
 li.task { list-style: none; }
 li.task > input { margin: 0 0.45em 0 -1.35em; vertical-align: -0.1em; }
-li.task.done { color: var(--muted); text-decoration: line-through; }
+.done-text { color: var(--muted); text-decoration: line-through; }
 .math.display { display: block; position: relative; text-align: center; margin: 0.5em 0; }
 .math-tag { position: absolute; right: 0; top: 50%; transform: translateY(-50%); }
 .footnote { font-size: 0.9em; color: var(--muted); }
@@ -341,10 +341,9 @@ mod tests {
         let role = Role::Task { done: true };
         assert_eq!(Styling::Classes.attrs(role), " class=\"task done\"");
         let inline = Styling::Inline(Box::new(Palette::light())).attrs(role);
-        assert!(
-            inline.starts_with(" style=\"list-style:none;color:#"),
-            "{inline}"
-        );
+        assert!(inline.starts_with(" style=\"list-style:none\""), "{inline}");
+        let struck = Styling::Inline(Box::new(Palette::light())).attrs(Role::DoneText);
+        assert!(struck.starts_with(" style=\"color:#"), "{struck}");
         assert!(!Styling::Classes.wraps(Role::Code(CodeTone::Text)));
         assert!(Styling::Classes.wraps(Role::Code(CodeTone::Keyword)));
     }

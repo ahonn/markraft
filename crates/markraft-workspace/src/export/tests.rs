@@ -146,7 +146,8 @@ fn tasks_keep_their_state_in_every_profile() {
         let page = export(source, profile);
         assert!(
             page.contains(
-                "<li class=\"task done\"><input type=\"checkbox\" disabled checked>done</li>"
+                "<li class=\"task done\"><input type=\"checkbox\" disabled checked>\
+                 <span class=\"done-text\">done</span></li>"
             ) && page.contains("<li class=\"task\"><input type=\"checkbox\" disabled>open</li>"),
             "{page}"
         );
@@ -154,11 +155,30 @@ fn tasks_keep_their_state_in_every_profile() {
     let rich = export(source, Profile::RichText);
     assert!(
         rich.contains(
-            "<li style=\"list-style:none;color:#686b71;text-decoration:line-through\">☑ done</li>"
+            "<li style=\"list-style:none\">☑ \
+             <span style=\"color:#686b71;text-decoration:line-through\">done</span></li>"
         ),
         "{rich}"
     );
     assert!(rich.contains(">☐ open</li>"), "{rich}");
+}
+
+#[test]
+fn a_done_task_strikes_its_own_text_and_not_a_list_inside_it() {
+    let page = export(
+        "- [x] done\n\n  more\n  - inside\n    - [x] deep",
+        Profile::Page,
+    );
+    assert!(
+        page.contains("<span class=\"done-text\">done</span>")
+            && page.contains("<div class=\"done-text\"><p>more</p></div>"),
+        "{page}"
+    );
+    assert!(page.contains("<li><p>inside</p>"), "{page}");
+    assert!(
+        page.contains("<span class=\"done-text\">deep</span>"),
+        "{page}"
+    );
 }
 
 #[test]

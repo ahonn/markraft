@@ -303,6 +303,11 @@ fn raw_block(context: &Context, state: &mut HtmlState<'_>, node: &Node, _: Optio
 }
 
 /// A task item's box, then its first paragraph on the same line.
+///
+/// A ticked item greys and strikes what it holds itself, as the editor does,
+/// and leaves a list nested in it alone. The look goes on each such child and
+/// not on the item, because an element cannot take a strike-through back off
+/// the lists inside it.
 fn task_item(context: &Context, state: &mut HtmlState<'_>, node: &Node, _: Option<&Node>) {
     let done = flag(node, markraft_core::kind::TASK_CHECKED_ATTR);
     let tasks = context.target.tasks;
@@ -315,16 +320,32 @@ fn task_item(context: &Context, state: &mut HtmlState<'_>, node: &Node, _: Optio
         }),
         TaskBoxes::Characters => state.write(if done { "☑ " } else { "☐ " }),
     }
-    let paragraph = crate::doc::schema().node_id(md::PARAGRAPH);
+    let schema = crate::doc::schema();
+    let paragraph = schema.node_id(md::PARAGRAPH);
+    let lists = [md::BULLET_LIST, md::ORDERED_LIST].map(|name| schema.node_id(name));
+    let struck = context.attrs(Role::DoneText);
     let inline_first = node
         .first_child()
         .is_some_and(|first| Some(first.type_id()) == paragraph);
     if inline_first {
+        if done {
+            state.write(&format!("<span{struck}>"));
+        }
         state.within_child(node, 0, |state, first| state.render_inline(first));
+        if done {
+            state.write("</span>");
+        }
     }
     for index in usize::from(inline_first)..node.child_count() {
         state.write("\n");
+        let own = done && !lists.contains(&Some(node.child(index).type_id()));
+        if own {
+            state.write(&format!("<div{struck}>"));
+        }
         state.render_child(node, index);
+        if own {
+            state.write("</div>");
+        }
     }
     state.write("</li>");
 }
