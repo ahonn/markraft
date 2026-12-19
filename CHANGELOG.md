@@ -1,3 +1,19 @@
+## 1.0.0 (2026-12-19)
+
+### Features
+
+- In the App Store version, ask for a rating after regular use, and add Write a Review to the About page.
+- Show the matching text under a note found by its contents in ⌘P, and open the note on that text.
+- Add Find and Replace (⌥⌘F), with options to match case, match whole words, or use a regular expression.
+- Hosts that embed Markraft must depend on `gpui` 0.3.0 in place of `gpui-pre`, and build with Rust 1.100 or later.
+- Move the block under the caret up or down with ⌥↑ and ⌥↓.
+- Add `:s` and `:%s` to Vim mode, to replace a pattern in the current line or in the whole note.
+
+### Fixes
+
+- In an exported or printed note, strike through only a finished task, not the list nested in it.
+- Keep a setting that is changed while the notes folder cannot be opened.
+
 ## 0.2.3 (2026-12-08)
 
 ### Fixes
