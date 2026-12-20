@@ -114,7 +114,7 @@ fn main() {
         // so a saved session is not constrained by the IPC batch byte limit.
         let sender = instance.sender();
         for path in &settings.settings().open_files {
-            if let Err(error) = sender.send(Request::OpenPaths(vec![path.clone()])) {
+            if let Err(error) = sender.send(Request::Restore(vec![path.clone()])) {
                 log::warn!("could not reopen {}: {error}", path.display());
             }
         }
@@ -155,6 +155,11 @@ fn main() {
             cx,
         );
         cx.set_reduce_motion(Platform::system_reduce_motion());
+        // Opened at login, the app waits in the menu bar until the note is asked for.
+        let at_login = Platform::launched_as_login_item();
+        if at_login {
+            instance.withhold_show();
+        }
         let platform = Platform::new();
         let size = size(px(480.), px(320.));
         let mut bounds = Bounds::centered(None, size, cx);
@@ -184,6 +189,8 @@ fn main() {
         cx.open_window(
             WindowOptions {
                 kind: WindowKind::Floating,
+                show: !at_login,
+                focus: !at_login,
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 window_min_size: Some(gpui::size(px(360.), px(220.))),
                 is_minimizable: false,
@@ -354,7 +361,9 @@ fn main() {
             },
         )
         .detach_and_log_err(cx);
-        cx.activate(true);
+        if !at_login {
+            cx.activate(true);
+        }
     });
 }
 

@@ -389,6 +389,35 @@ impl Platform {
         }
     }
 
+    /// Whether macOS opened the app as a login item. The answer is in the event
+    /// that opened the app, which is the current one only while it finishes
+    /// launching: ask then.
+    pub fn launched_as_login_item() -> bool {
+        // kAEOpenApplication, keyAEPropData and keyAELaunchedAsLogInItem.
+        const OPEN_APPLICATION: u32 = u32::from_be_bytes(*b"oapp");
+        const PROPERTY_DATA: u32 = u32::from_be_bytes(*b"prdt");
+        const LAUNCHED_AS_LOGIN_ITEM: u32 = u32::from_be_bytes(*b"lgit");
+        unsafe {
+            let manager: *mut AnyObject =
+                msg_send![class!(NSAppleEventManager), sharedAppleEventManager];
+            let event: *mut AnyObject = msg_send![manager, currentAppleEvent];
+            if event.is_null() {
+                return false;
+            }
+            let id: u32 = msg_send![event, eventID];
+            if id != OPEN_APPLICATION {
+                return false;
+            }
+            let property: *mut AnyObject =
+                msg_send![event, paramDescriptorForKeyword: PROPERTY_DATA];
+            if property.is_null() {
+                return false;
+            }
+            let code: u32 = msg_send![property, enumCodeValue];
+            code == LAUNCHED_AS_LOGIN_ITEM
+        }
+    }
+
     pub fn poll_events(&self) -> Vec<PlatformEvent> {
         let mut events = Vec::new();
         while let Ok(event) = GlobalHotKeyEvent::receiver().try_recv() {

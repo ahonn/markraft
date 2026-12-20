@@ -32,11 +32,14 @@ const MAX_PENDING: usize = 64;
 pub enum Request {
     Show,
     OpenPaths(Vec<PathBuf>),
+    /// Files the last session had open, which this launch queues for itself and
+    /// opens without bringing the window forward.
+    Restore(Vec<PathBuf>),
 }
 
 impl Request {
     fn validate(&self) -> Result<(), StoreError> {
-        if let Self::OpenPaths(paths) = self
+        if let Self::OpenPaths(paths) | Self::Restore(paths) = self
             && (paths.is_empty()
                 || paths.len() > MAX_PATHS
                 || paths.iter().any(|p| !p.is_absolute()))
@@ -171,6 +174,21 @@ impl Instance {
 
     pub fn sender(&self) -> RequestSender {
         self.sender.clone()
+    }
+
+    /// Take back the Show this launch queued for itself, keeping the order of
+    /// what was queued after it: a launch at login keeps the note out of sight
+    /// until it is asked for.
+    pub fn withhold_show(&self) {
+        let queued: Vec<_> = self.pending.try_iter().collect();
+        for request in queued
+            .into_iter()
+            .filter(|request| *request != Request::Show)
+        {
+            if let Err(error) = self.sender.send(request) {
+                log::warn!("could not requeue a launch request: {error}");
+            }
+        }
     }
 
     pub fn requests(&self) -> Vec<Request> {
@@ -457,6 +475,25 @@ mod tests {
         assert!(instance.requests().is_empty());
         assert!(!dir.path().join("中文 note #1.md").exists());
         assert!(!dir.path().join("other.md").exists());
+    }
+
+    // A launch at login takes back its own Show; the files it restores still
+    // open, in the order they were queued.
+    #[test]
+    fn a_withheld_show_leaves_the_restored_files_queued() {
+        let dir = tempfile::tempdir().unwrap();
+        let Launch::Primary(instance) =
+            Instance::acquire(&dir.path().join("settings.json"), Request::Show).unwrap()
+        else {
+            panic!("primary");
+        };
+        let restored = [dir.path().join("a.md"), dir.path().join("b.md")]
+            .map(|path| Request::Restore(vec![path]));
+        for request in &restored {
+            instance.sender().send(request.clone()).unwrap();
+        }
+        instance.withhold_show();
+        assert_eq!(instance.requests(), restored.to_vec());
     }
 
     #[test]

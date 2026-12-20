@@ -981,6 +981,9 @@ impl WorkspaceView {
             match request {
                 crate::instance::Request::Show => self.show(window, cx),
                 crate::instance::Request::OpenPaths(paths) => self.open_paths(paths, window, cx),
+                crate::instance::Request::Restore(paths) => {
+                    self.open_paths_revealing(paths, false, window, cx)
+                }
             }
         }
         let events = self
@@ -2300,6 +2303,17 @@ impl WorkspaceView {
     }
 
     fn open_paths(&mut self, paths: Vec<PathBuf>, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_paths_revealing(paths, true, window, cx);
+    }
+
+    /// Open `paths`, and with `reveal` bring the window forward on the last one.
+    fn open_paths_revealing(
+        &mut self,
+        paths: Vec<PathBuf>,
+        reveal: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if self.is_reloading() {
             return;
         }
@@ -2310,15 +2324,16 @@ impl WorkspaceView {
         }
         #[cfg(feature = "sandbox")]
         {
-            self.authorize_open_paths(paths, window, cx);
+            self.authorize_open_paths(paths, reveal, window, cx);
         }
         #[cfg(not(feature = "sandbox"))]
-        self.open_authorized_paths(paths, window, cx);
+        self.open_authorized_paths(paths, reveal, window, cx);
     }
 
     fn open_authorized_paths(
         &mut self,
         paths: Vec<PathBuf>,
+        reveal: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -2390,7 +2405,9 @@ impl WorkspaceView {
                     this.ensure_session(window, cx);
                     if this.io.opening == opening {
                         this.set_panel(Panel::Editor, cx);
-                        this.show(window, cx);
+                        if reveal {
+                            this.show(window, cx);
+                        }
                         this.focus_editor(window, cx);
                     }
                     this.notes_changed(cx);

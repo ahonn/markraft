@@ -8,6 +8,7 @@ impl WorkspaceView {
     pub(super) fn authorize_open_paths(
         &mut self,
         paths: Vec<PathBuf>,
+        reveal: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -19,9 +20,9 @@ impl WorkspaceView {
             first_uncovered_file(&paths, |parent| self.file_access.has_write_access(parent))
                 .map(Path::to_owned)
         {
-            self.request_open_parent(paths, file, window, cx);
+            self.request_open_parent(paths, file, reveal, window, cx);
         } else {
-            self.open_authorized_paths(paths, window, cx);
+            self.open_authorized_paths(paths, reveal, window, cx);
         }
     }
 
@@ -29,6 +30,7 @@ impl WorkspaceView {
         &mut self,
         paths: Vec<PathBuf>,
         file: PathBuf,
+        reveal: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -83,7 +85,7 @@ impl WorkspaceView {
                             this.inform(error, cx);
                             return;
                         }
-                        this.authorize_open_paths(paths, window, cx);
+                        this.authorize_open_paths(paths, reveal, window, cx);
                     })
                 });
             }
@@ -168,7 +170,7 @@ mod tests {
         let app = h.app.clone();
         h.cx.update(|window, cx| {
             app.update(cx, |app, cx| {
-                app.request_open_parent(vec![file.clone()], file, window, cx);
+                app.request_open_parent(vec![file.clone()], file, true, window, cx);
             })
         });
         h.cx.run_until_parked();

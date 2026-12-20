@@ -55,6 +55,9 @@ impl markraft_workspace::standalone::instance::RequestSource for crate::instance
                 crate::instance::Request::OpenPaths(paths) => {
                     markraft_workspace::standalone::instance::Request::OpenPaths(paths)
                 }
+                crate::instance::Request::Restore(paths) => {
+                    markraft_workspace::standalone::instance::Request::Restore(paths)
+                }
             })
             .collect()
     }
