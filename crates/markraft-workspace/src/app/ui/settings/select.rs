@@ -104,6 +104,21 @@ impl Selects {
         &self.triggers[Self::index(id)]
     }
 
+    /// Whether `position` is on the button `id` was last drawn as.
+    fn pressed_on_button(&self, id: &str, position: Point<Pixels>) -> bool {
+        self.button(id).contains(&position)
+    }
+
+    /// Where the button `id` was last drawn.
+    pub(super) fn button(&self, id: &str) -> Bounds<Pixels> {
+        self.spots[Self::index(id)].get().button
+    }
+
+    #[cfg(test)]
+    pub(super) fn is_open(&self, id: &str) -> bool {
+        self.open == Some(id)
+    }
+
     /// The button and, while it is open, its menu. The popup places the surface, so
     /// which row is lit never moves the menu.
     fn popup(&self, id: &'static str, trigger: Stateful<Div>, menu: Option<Menu>) -> Popup {
@@ -368,7 +383,15 @@ impl SettingsView {
             .shadow_lg()
             .text_size(px(TEXT_SIZE))
             .text_color(p.text)
-            .on_mouse_down_out(cx.listener(|view, _, window, cx| view.close_select(window, cx)));
+            .on_mouse_down_out(
+                cx.listener(move |view, event: &MouseDownEvent, window, cx| {
+                    // A press on the menu's own button is left to the button, whose click
+                    // closes the menu: closed here, that click would open it again.
+                    if !view.selects.pressed_on_button(id, event.position) {
+                        view.close_select(window, cx);
+                    }
+                }),
+            );
         let list = div()
             .id(SharedString::from(format!("{id}-menu")))
             .track_focus(&self.selects.menu)

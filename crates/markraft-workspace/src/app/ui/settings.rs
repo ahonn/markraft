@@ -2300,6 +2300,42 @@ mod tests {
         );
     }
 
+    // A click on an open menu's button closes the menu, as a click anywhere else
+    // does, and the next click opens it again.
+    #[gpui::test]
+    fn clicking_an_open_menus_button_closes_it(cx: &mut gpui::TestAppContext) {
+        let h = crate::e2e::harness::open(cx, |_| {});
+        let app = h.app.clone();
+        h.cx.update(|window, cx| app.update(cx, |app, cx| app.open_bundled_settings(window, cx)));
+        h.cx.run_until_parked();
+        let settings =
+            h.cx.update(|_, cx| cx.try_global::<OpenSettings>().map(|open| open.0))
+                .expect("the Settings window");
+        let mut cx = gpui::VisualTestContext::from_window(settings.into(), &h.cx.cx);
+        settings
+            .update(&mut cx, |view, _, cx| view.set_page(Page::General, cx))
+            .unwrap();
+        cx.run_until_parked();
+        let button = settings
+            .update(&mut cx, |view, _, _| view.selects.button("language"))
+            .unwrap();
+        let open = |cx: &mut gpui::VisualTestContext| {
+            settings
+                .update(cx, |view, _, _| view.selects.is_open("language"))
+                .unwrap()
+        };
+
+        cx.simulate_click(button.center(), Default::default());
+        cx.run_until_parked();
+        assert!(open(&mut cx), "the first click opens the menu");
+        cx.simulate_click(button.center(), Default::default());
+        cx.run_until_parked();
+        assert!(!open(&mut cx), "a click on its button closes it");
+        cx.simulate_click(button.center(), Default::default());
+        cx.run_until_parked();
+        assert!(open(&mut cx), "and the next one opens it again");
+    }
+
     /// Every page draws, with each control it can hold: a pop-up button the page
     /// adds must also have a place in the focus order.
     #[gpui::test]
