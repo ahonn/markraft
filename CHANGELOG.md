@@ -1,3 +1,12 @@
+## 1.0.1 (2026-12-20)
+
+### Fixes
+
+- Hide the window with one Escape while the formatting toolbar is shown.
+- Keep the window hidden when Markraft opens at login.
+- Close an open menu in Settings with a click on its button.
+- Space a run of task items off the plain list items around it.
+
 ## 1.0.0 (2026-12-19)
 
 ### Features
