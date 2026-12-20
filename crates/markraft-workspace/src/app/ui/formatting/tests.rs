@@ -147,3 +147,32 @@ fn the_wheel_lights_the_row_it_brings_under_a_resting_pointer(cx: &mut TestAppCo
     assert_eq!(after, before + 3);
     assert!(bounds.contains(&pointer));
 }
+
+// The toolbar is a view the user keeps, not something Escape puts away: with it
+// up, one Escape hides the window, and the toolbar is still there on return.
+#[gpui::test]
+fn escape_hides_the_window_and_leaves_the_toolbar_up(cx: &mut TestAppContext) {
+    use std::cell::Cell;
+    use std::rc::Rc;
+
+    let mut h = open_with(cx, &[("note.md", "A note")], |_| {});
+    let hidden = Rc::new(Cell::new(0));
+    let seen = hidden.clone();
+    let app = h.app.clone();
+    h.cx.update(|_, cx| {
+        cx.subscribe(&app, move |_, event: &crate::host::WorkspaceEvent, _| {
+            if matches!(event, crate::host::WorkspaceEvent::HideRequested) {
+                seen.set(seen.get() + 1);
+            }
+        })
+        .detach()
+    });
+    let toggle = h.cx.debug_bounds("format-toolbar-toggle").unwrap();
+    h.cx.simulate_click(toggle.center(), Default::default());
+    h.cx.run_until_parked();
+    assert!(h.app.update(h.cx, |app, _| app.toolbar.shown()));
+
+    h.keys("escape");
+    assert_eq!(hidden.get(), 1, "one Escape hides the window");
+    assert!(h.app.update(h.cx, |app, _| app.toolbar.shown()));
+}

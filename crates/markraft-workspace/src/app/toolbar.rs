@@ -36,19 +36,6 @@ impl Toolbar {
         }
     }
 
-    /// Put the toolbar away, and say whether it was up — which is what Escape
-    /// needs to know, since it dismisses one thing at a time.
-    pub(super) fn dismiss(&mut self) -> bool {
-        let was = self.shown;
-        self.toggle_off();
-        was
-    }
-
-    fn toggle_off(&mut self) {
-        self.shown = false;
-        self.format = None;
-    }
-
     /// The formats under the caret have changed while the toolbar is up, so it
     /// has to be drawn again. `false` for a report that changes nothing it
     /// draws.

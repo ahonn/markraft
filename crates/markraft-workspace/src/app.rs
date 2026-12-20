@@ -1324,8 +1324,6 @@ impl WorkspaceView {
             self.set_panel(Panel::Editor, cx);
             self.focus_editor(window, cx);
             cx.notify();
-        } else if self.toolbar.dismiss() {
-            cx.notify();
         } else if self.preferences.editor.vim_mode {
             // In vim Escape is how every command is left, and pressed once too often
             // it would put the note away mid-thought. vim itself answers a stray
