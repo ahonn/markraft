@@ -323,7 +323,9 @@ pub(super) fn joined_quote_levels(
 }
 
 /// Whether `next` is a line of the same list as `line` — of its outermost
-/// list, so a nested list's lines go on with their parent's.
+/// list, so a nested list's lines go on with their parent's — and of the same
+/// kind of item. Markdown makes a task item typed after plain ones an item of
+/// their list, but it reads as a list of its own and is spaced off them as one.
 pub(super) fn list_continues(types: &DocTypes, line: &Line, next: Option<&Line>) -> bool {
     let outermost = |line: &Line| {
         line.ancestors()
@@ -331,7 +333,38 @@ pub(super) fn list_continues(types: &DocTypes, line: &Line, next: Option<&Line>)
             .position(|ancestor| types.is_list(ancestor.node_type))
             .map(|depth| line.ancestor_before(depth))
     };
-    next.is_some_and(|next| types.item_of(next).is_some() && outermost(next) == outermost(line))
+    next.is_some_and(|next| {
+        types.item_of(next).is_some()
+            && outermost(next) == outermost(line)
+            && !changes_item_kind(types, line, next)
+    })
+}
+
+/// Whether `line` and `next` sit in two sibling items of one list, a plain item
+/// and a task item.
+fn changes_item_kind(types: &DocTypes, line: &Line, next: &Line) -> bool {
+    let (above, below) = (line.ancestors(), next.ancestors());
+    let shared = above
+        .iter()
+        .zip(below)
+        .enumerate()
+        .take_while(|(depth, (a, b))| {
+            line.ancestor_before(*depth) == next.ancestor_before(*depth)
+                && a.node_type == b.node_type
+        })
+        .count();
+    let Some(list) = shared.checked_sub(1).map(|depth| &above[depth]) else {
+        return false;
+    };
+    match (above.get(shared), below.get(shared)) {
+        (Some(a), Some(b)) => {
+            types.is_list(list.node_type)
+                && types.is_item(a.node_type)
+                && types.is_item(b.node_type)
+                && a.node_type != b.node_type
+        }
+        _ => false,
+    }
 }
 
 /// Whether `next` opens a table, which keeps its toolbar's row above itself.

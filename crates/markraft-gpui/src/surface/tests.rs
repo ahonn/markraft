@@ -289,6 +289,31 @@ fn a_nested_item_still_belongs_to_the_list_above_it() {
     assert_eq!(gaps[1], style.paragraph_gap, "below the nested item");
 }
 
+/// Task items typed after plain ones join their list, as Markdown reads them,
+/// but are spaced off the plain items as a list of their own would be.
+#[test]
+fn a_run_of_task_items_is_spaced_off_the_plain_items_around_it() {
+    let style = spaced_style();
+    let gaps = gaps_of("- a\n- [ ] b\n- [ ] c\n- d", &style);
+    assert_eq!(gaps[0], style.paragraph_gap, "above the first task item");
+    assert_eq!(gaps[1], style.list_gap, "between two task items");
+    assert_eq!(gaps[2], style.paragraph_gap, "below the last task item");
+
+    let gaps = gaps_of("- a\n  - a1\n- [ ] b", &style);
+    assert_eq!(gaps[0], style.list_gap, "above the nested plain item");
+    assert_eq!(
+        gaps[1], style.paragraph_gap,
+        "below the nested item, above the task item after its parent"
+    );
+
+    let gaps = gaps_of("- [ ] a\n  - a1\n- [ ] b", &style);
+    assert_eq!(
+        gaps[0], style.list_gap,
+        "a plain list nested in a task item"
+    );
+    assert_eq!(gaps[1], style.list_gap, "back to the task items");
+}
+
 /// A heading is spaced off whatever follows it by the same amount, so a list
 /// under one is not tighter than a paragraph under one.
 #[test]
