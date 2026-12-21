@@ -1,3 +1,12 @@
+## 1.1.0 (2026-12-21)
+
+### Features
+
+- Create a note from the ⌘P search when nothing matches.
+- Duplicate a note with ⌘D.
+- Hide the note window from screenshots, recordings and screen sharing.
+- Go back and forward between opened notes with ⌘[ and ⌘].
+
 ## 1.0.1 (2026-12-20)
 
 ### Fixes

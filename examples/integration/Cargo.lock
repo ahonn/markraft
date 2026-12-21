@@ -3138,7 +3138,7 @@ checksum = "fc04a4c58212d57930a24bf47d3fa87485264a3a054e9c10e042eb373573ad3c"
 
 [[package]]
 name = "markraft-commonmark"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "comrak",
  "emojis",
@@ -3152,7 +3152,7 @@ dependencies = [
 
 [[package]]
 name = "markraft-core"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "emojis",
  "serde",
@@ -3163,7 +3163,7 @@ dependencies = [
 
 [[package]]
 name = "markraft-gpui"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "emojis",
  "gpui",
@@ -3188,7 +3188,7 @@ dependencies = [
 
 [[package]]
 name = "markraft-math"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "ratex-layout",
  "ratex-parser",
@@ -3198,14 +3198,14 @@ dependencies = [
 
 [[package]]
 name = "markraft-media"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "url",
 ]
 
 [[package]]
 name = "markraft-notes"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "chrono",
  "futures-channel",
@@ -3249,7 +3249,7 @@ dependencies = [
 
 [[package]]
 name = "markraft-syntax"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "syntect",
  "two-face",
@@ -3257,7 +3257,7 @@ dependencies = [
 
 [[package]]
 name = "markraft-vim"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "gpui",
  "markraft-core",
@@ -3266,7 +3266,7 @@ dependencies = [
 
 [[package]]
 name = "markraft-workspace"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "base64 0.22.1",
  "block2 0.6.2",
