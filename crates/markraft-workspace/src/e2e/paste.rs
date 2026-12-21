@@ -94,3 +94,33 @@ fn a_copy_across_two_items_pastes_as_items(cx: &mut TestAppContext) {
     let items: Vec<_> = markdown.lines().filter(|line| !line.is_empty()).collect();
     assert_eq!(items, ["- one", "- two", "- ne", "- tw"], "{markdown:?}");
 }
+
+// A web address pasted over selected text links that text. Pasted as plain
+// text it replaces the selection, and in a code block it is only characters.
+#[gpui::test]
+fn a_web_address_pasted_over_a_selection_links_it(cx: &mut TestAppContext) {
+    let url = || gpui::ClipboardItem::new_string("https://x.org/a?b=1".into());
+    let mut h = open_with(cx, &[("p.md", "a b c\n")], |_| {});
+    h.keys("cmd-up right right shift-right");
+    h.cx.write_to_clipboard(url());
+    h.keys("cmd-v");
+    assert_eq!(h.markdown(), "a [b](https://x.org/a?b=1) c");
+    h.assert_round_trip("a web address pasted over a selection");
+    h.keys("cmd-z");
+    assert_eq!(h.markdown(), "a b c", "the link is one step to undo");
+
+    h.keys("cmd-up right right shift-right");
+    h.cx.write_to_clipboard(url());
+    h.keys("cmd-shift-v");
+    assert_eq!(
+        h.markdown(),
+        "a https\\://x.org/a?b=1 c",
+        "plain text stays characters, so the address is kept from linking itself"
+    );
+
+    let mut h = open_with(cx, &[("c.md", "```\na b c\n```\n")], |_| {});
+    h.keys("cmd-up right right shift-right");
+    h.cx.write_to_clipboard(url());
+    h.keys("cmd-v");
+    assert_eq!(h.markdown(), "```\na https://x.org/a?b=1 c\n```");
+}
