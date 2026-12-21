@@ -2405,13 +2405,13 @@ impl WorkspaceView {
             Panel::Browse => {
                 let query = self.query().read(cx).text().to_owned();
                 let n = self.matching_notes(query.trim()).len();
-                let heading = 26.;
-                let rows = match n {
+                // The row that makes a note has no heading above it.
+                let list = match n {
                     0 if Self::new_note_title(&query).is_some() => 36.,
-                    0 => 72.,
-                    n => 58. * n as f32,
+                    0 => 26. + 72.,
+                    n => 26. + 58. * n as f32,
                 };
-                px(44. + heading + rows + 8.)
+                px(44. + list + 8.)
             }
             Panel::Actions => {
                 let items = self.filtered_actions(cx);
