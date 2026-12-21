@@ -203,6 +203,36 @@ jobs:
           cp "target/release-artifacts/Markraft-${TAG#v}-universal.dmg" "$RUNNER_TEMP/Markraft.dmg"
           gh release upload "$TAG" "target/release-artifacts/Markraft-${TAG#v}-universal.dmg" "target/release-artifacts/Markraft-${TAG#v}-universal.zip" target/release-artifacts/appcast.xml target/release-artifacts/SHA256SUMS "$RUNNER_TEMP/Markraft.dmg" --clobber
           gh release edit "$TAG" --draft=false --latest
+  # The cask names a published disk image, so it can change only after the
+  # release exists; the tagged commit keeps the cask of the release before it.
+  cask:
+    needs: [tag, publish]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ needs.tag.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: master
+      - name: Point the cask at the published disk image
+        run: |
+          set -euo pipefail
+          version=${TAG#v}
+          gh release download "$TAG" --pattern SHA256SUMS --dir "$RUNNER_TEMP"
+          sha256=$(awk -v file="Markraft-$version-universal.dmg" '$2 == file { print $1 }' "$RUNNER_TEMP/SHA256SUMS")
+          bash scripts/update-cask.sh "$version" "$sha256"
+          if git diff --quiet -- Casks/markraft.rb; then
+            echo "The cask already names $version"
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m "chore(cask): version $version" -- Casks/markraft.rb
+          # A push made with the workflow token does not start another run.
+          git push origin HEAD:master
   # A separate job so "Re-run failed jobs" retries only the feed: rebuilding would
   # produce a different archive whose signature no longer matches the release.
   publish-feed:

@@ -53,6 +53,13 @@ Markraft needs macOS 13 or later. There are two versions. Both keep your notes a
 - **Mac App Store.** Get Markraft from the [Mac App Store](https://apps.apple.com/app/id6819551024). It is a one-time purchase that supports development. The App Store installs and updates it. To use an existing notes folder, choose it in the macOS folder picker so that Markraft can access it.
 - **Direct download.** Download [Markraft.dmg](https://github.com/ahonn/markraft/releases/latest/download/Markraft.dmg) from the [latest release](https://github.com/ahonn/markraft/releases/latest), open it, and drag Markraft to Applications. This version is free. It is signed and notarized, and updates itself through Sparkle.
 
+  With [Homebrew](https://brew.sh), install the same version from this repository:
+
+  ```sh
+  brew tap ahonn/markraft https://github.com/ahonn/markraft
+  brew install --cask ahonn/markraft/markraft
+  ```
+
 Markraft runs from the menu bar and has no Dock icon.
 
 ## Shortcuts
