@@ -34,6 +34,8 @@
     "daily-next": "다음 일일 노트",
     "daily-previous": "이전 일일 노트",
     "daily-today": "오늘의 일일 노트 열기",
+    "previous-note": "이전 노트",
+    "next-note": "다음 노트",
     "delete-column": "열 삭제",
     "delete-row": "행 삭제",
     "delete-table": "표 삭제",

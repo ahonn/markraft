@@ -34,6 +34,8 @@
     "daily-next": "Nächste Tagesnotiz",
     "daily-previous": "Vorherige Tagesnotiz",
     "daily-today": "Heutige Tagesnotiz öffnen",
+    "previous-note": "Vorherige Notiz",
+    "next-note": "Nächste Notiz",
     "delete-column": "Spalte löschen",
     "delete-row": "Zeile löschen",
     "delete-table": "Tabelle löschen",

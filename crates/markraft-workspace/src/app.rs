@@ -10,6 +10,7 @@ mod feedback;
 #[cfg(feature = "sandbox")]
 mod file_access;
 mod find;
+mod history;
 mod interaction;
 mod io;
 mod lists;
@@ -83,6 +84,8 @@ actions!(
         FindAndReplace,
         FindNext,
         FindPrevious,
+        PreviousNote,
+        NextNote,
         VimFind,
         VimFindNext,
         VimFindPrevious,
@@ -152,6 +155,8 @@ pub struct WorkspaceView {
     /// Browse and the command list: one selected row between them, and a scroll
     /// each.
     picker: Picker,
+    /// The notes shown before and after the one on screen, for ⌘[ and ⌘].
+    history: history::History,
     /// The code block's language list.
     code_language: Cursor,
     save: SaveState,
@@ -470,6 +475,7 @@ impl WorkspaceView {
             input: None,
             ring: FocusRing::new(cx.focus_handle()),
             picker: Picker::default(),
+            history: Default::default(),
             code_language: Cursor::default(),
             save: SaveState::default(),
             io: workspace::Operations::default(),
@@ -1404,6 +1410,23 @@ impl WorkspaceView {
                 self.focus_editor(window, cx);
             }
             self.notes_changed(cx);
+        }
+    }
+    /// Whether ⌘[ or ⌘] has a note to go to.
+    fn can_step_history(&self, forward: bool) -> bool {
+        let library = &self.notes.library;
+        self.history
+            .can_step(forward, |id| library.note(id).is_some())
+    }
+    /// Show the note this window showed before the one on screen, or the one it
+    /// went back from.
+    fn step_history(&mut self, forward: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if self.is_reloading() {
+            return;
+        }
+        let library = &self.notes.library;
+        if let Some(id) = self.history.step(forward, |id| library.note(id).is_some()) {
+            self.select_note(&id, window, cx);
         }
     }
     /// Open what a clicked wiki link names, exactly as selecting it in Browse
@@ -3139,6 +3162,8 @@ pub fn bind_app_keys(cx: &mut App) {
         KeyBinding::new("cmd-l", Link, Some("WorkspaceView")),
         KeyBinding::new("cmd-shift-e", Export, Some("WorkspaceView")),
         KeyBinding::new("cmd-o", OpenMarkdown, Some("WorkspaceView")),
+        KeyBinding::new("cmd-[", PreviousNote, Some("WorkspaceView")),
+        KeyBinding::new("cmd-]", NextNote, Some("WorkspaceView")),
         KeyBinding::new("cmd-f", Find, Some("WorkspaceView")),
         KeyBinding::new("alt-cmd-f", FindAndReplace, Some("WorkspaceView")),
         KeyBinding::new(

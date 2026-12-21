@@ -34,6 +34,8 @@
     "daily-next": "Nota diaria siguiente",
     "daily-previous": "Nota diaria anterior",
     "daily-today": "Abrir la nota diaria de hoy",
+    "previous-note": "Nota anterior",
+    "next-note": "Nota siguiente",
     "delete-column": "Eliminar columna",
     "delete-row": "Eliminar fila",
     "delete-table": "Eliminar tabla",

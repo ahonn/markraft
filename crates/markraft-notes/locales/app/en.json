@@ -34,6 +34,8 @@
     "daily-next": "Next Daily Note",
     "daily-previous": "Previous Daily Note",
     "daily-today": "Open Today’s Daily Note",
+    "previous-note": "Previous Note",
+    "next-note": "Next Note",
     "delete-column": "Delete Column",
     "delete-row": "Delete Row",
     "delete-table": "Delete Table",

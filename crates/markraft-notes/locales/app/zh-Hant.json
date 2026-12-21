@@ -34,6 +34,8 @@
     "daily-next": "下一篇日記",
     "daily-previous": "上一篇日記",
     "daily-today": "開啟今天的日記",
+    "previous-note": "上一篇筆記",
+    "next-note": "下一篇筆記",
     "delete-column": "刪除欄",
     "delete-row": "刪除列",
     "delete-table": "刪除表格",

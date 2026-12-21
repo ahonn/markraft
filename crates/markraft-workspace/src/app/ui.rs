@@ -49,6 +49,9 @@ enum Intent {
     DailyToday,
     DailyPrevious,
     DailyNext,
+    /// The note this window showed before the one on screen, and the one after.
+    PreviousNote,
+    NextNote,
     Browse,
     Actions,
     ToggleFormatToolbar,
@@ -134,6 +137,8 @@ fn shortcut_label(intent: &Intent) -> &'static str {
     match intent {
         Intent::New => "⌘N",
         Intent::Browse => "⌘P",
+        Intent::PreviousNote => "⌘[",
+        Intent::NextNote => "⌘]",
         Intent::Save => "⌘S",
         Intent::Hide => "⌘W",
         Intent::CopyMarkdown => "⇧⌘C",
@@ -190,6 +195,8 @@ impl Intent {
             | Self::DailyToday
             | Self::DailyPrevious
             | Self::DailyNext
+            | Self::PreviousNote
+            | Self::NextNote
             | Self::Browse
             | Self::Pin => ActionGroup::Notes,
             Self::Edit(_)
@@ -328,6 +335,8 @@ fn intent_icon(intent: &Intent) -> Icon {
         Intent::DailyToday => Icon::Calendar,
         Intent::DailyPrevious => Icon::PreviousDay,
         Intent::DailyNext => Icon::NextDay,
+        Intent::PreviousNote => Icon::Back,
+        Intent::NextNote => Icon::Forward,
         Intent::Browse => Icon::Notes,
         Intent::Pin => Icon::Pin,
         Intent::Delete | Intent::TrashNote(_) => Icon::Trash,
@@ -404,6 +413,10 @@ impl WorkspaceView {
                     Some(id) => self.select_note(&id, window, cx),
                     None => self.intent(Intent::Back, window, cx),
                 }
+            }
+            Intent::PreviousNote | Intent::NextNote => {
+                self.intent(Intent::Back, window, cx);
+                self.step_history(matches!(intent, Intent::NextNote), window, cx);
             }
             Intent::Browse => self.open_panel(Panel::Browse, window, cx),
             Intent::Actions => self.open_panel(Panel::Actions, window, cx),
@@ -1984,6 +1997,22 @@ impl WorkspaceView {
                 }
             }
         }
+        // The notes either side of this one in the order the window showed them,
+        // offered while there is one to go to.
+        if self.can_step_history(false) {
+            items.push(Command::new(
+                "previous-note",
+                "command.previous-note",
+                Intent::PreviousNote,
+            ));
+        }
+        if self.can_step_history(true) {
+            items.push(Command::new(
+                "next-note",
+                "command.next-note",
+                Intent::NextNote,
+            ));
+        }
         // Stepping between daily notes is offered from a daily note, towards a day
         // that has one.
         if self.adjacent_daily_note(false).is_some() {
@@ -2529,6 +2558,14 @@ impl Render for WorkspaceView {
             .on_action(cx.listener(|this, _: &HideWindow, w, cx| this.intent(Intent::Hide, w, cx)))
             .on_action(cx.listener(|this, _: &NewNote, w, cx| this.intent(Intent::New, w, cx)))
             .on_action(cx.listener(|this, _: &Browse, w, cx| this.intent(Intent::Browse, w, cx)))
+            .on_action(
+                cx.listener(|this, _: &PreviousNote, w, cx| {
+                    this.intent(Intent::PreviousNote, w, cx)
+                }),
+            )
+            .on_action(
+                cx.listener(|this, _: &NextNote, w, cx| this.intent(Intent::NextNote, w, cx)),
+            )
             .on_action(cx.listener(|this, _: &Actions, w, cx| this.intent(Intent::Actions, w, cx)))
             .on_action(cx.listener(|this, _: &ExCommand, w, cx| this.open_ex(w, cx)))
             .on_action(

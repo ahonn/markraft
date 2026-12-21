@@ -34,6 +34,8 @@
     "daily-next": "次のデイリーノート",
     "daily-previous": "前のデイリーノート",
     "daily-today": "今日のデイリーノートを開く",
+    "previous-note": "前のノート",
+    "next-note": "次のノート",
     "delete-column": "列を削除",
     "delete-row": "行を削除",
     "delete-table": "表を削除",

@@ -30,6 +30,9 @@ define_icons! {
     Calendar => "calendar",
     PreviousDay => "chevron.backward",
     NextDay => "chevron.forward",
+    // The note shown before this one, and the one gone back from.
+    Back => "arrow.backward",
+    Forward => "arrow.forward",
     // vim's `:u`, `:red`, `:q` and `:qa`, offered to a `:` query.
     Undo => "arrow.uturn.backward",
     Redo => "arrow.uturn.forward",

@@ -34,6 +34,8 @@
     "daily-next": "下一篇日记",
     "daily-previous": "上一篇日记",
     "daily-today": "打开今天的日记",
+    "previous-note": "上一篇笔记",
+    "next-note": "下一篇笔记",
     "delete-column": "删除列",
     "delete-row": "删除行",
     "delete-table": "删除表格",

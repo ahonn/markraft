@@ -166,6 +166,7 @@ impl WorkspaceView {
     }
     pub(super) fn ensure_session(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let id = self.notes.library.active_id.clone();
+        self.history.visit(&id);
         if self.find_vim.as_ref().is_some_and(|find| find.note != id) {
             self.cancel_vim_find(cx);
         }

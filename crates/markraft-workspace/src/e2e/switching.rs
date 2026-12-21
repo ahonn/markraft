@@ -94,3 +94,43 @@ fn a_search_that_finds_nothing_makes_a_note_of_that_name(cx: &mut TestAppContext
     h.keys("enter");
     assert_eq!(h.files().len(), 2, "{:?}", h.files());
 }
+
+// ⌘[ goes back through the notes the window showed and ⌘] forward again.
+// Opening a note from Browse after going back ends what was ahead.
+#[gpui::test]
+fn the_window_goes_back_and_forward_through_the_notes_it_showed(cx: &mut TestAppContext) {
+    let mut h = open_with(
+        cx,
+        &[
+            ("alpha.md", "alpha\n"),
+            ("beta.md", "beta\n"),
+            ("gamma.md", "gamma\n"),
+        ],
+        |_| {},
+    );
+    h.browse_to("alpha");
+    h.browse_to("beta");
+    h.keys("cmd-[");
+    h.wait_for_io();
+    assert_eq!(h.active_name(), "alpha.md");
+    h.keys("cmd-]");
+    h.wait_for_io();
+    assert_eq!(h.active_name(), "beta.md");
+    h.keys("cmd-]");
+    h.wait_for_io();
+    assert_eq!(
+        h.active_name(),
+        "beta.md",
+        "nothing is ahead of the newest note"
+    );
+
+    h.keys("cmd-[");
+    h.wait_for_io();
+    h.browse_to("gamma");
+    h.keys("cmd-]");
+    h.wait_for_io();
+    assert_eq!(h.active_name(), "gamma.md");
+    h.keys("cmd-[");
+    h.wait_for_io();
+    assert_eq!(h.active_name(), "alpha.md");
+}
