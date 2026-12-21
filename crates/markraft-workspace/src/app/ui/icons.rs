@@ -30,6 +30,7 @@ define_icons! {
     Calendar => "calendar",
     PreviousDay => "chevron.backward",
     NextDay => "chevron.forward",
+    Duplicate => "plus.square.on.square",
     // The note shown before this one, and the one gone back from.
     Back => "arrow.backward",
     Forward => "arrow.forward",

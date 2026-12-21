@@ -6,6 +6,7 @@
   "notice.update-paused": "Update paused: a note couldn't be saved.",
   "notice.copied-debug": "Copied debug info",
   "notice.trash-failed": "Couldn't move to Trash.",
+  "notice.duplicate-failed": "Couldn't duplicate the note.",
   "notice.trashed": "Moved to Trash",
   "notice.copied-markdown": "Copied as Markdown",
   "notice.copied-rich-text": "Copied as rich text",

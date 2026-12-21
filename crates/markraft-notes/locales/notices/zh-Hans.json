@@ -6,6 +6,7 @@
   "notice.update-paused": "更新已暂停：有笔记无法保存。",
   "notice.copied-debug": "已复制调试信息",
   "notice.trash-failed": "无法移到废纸篓。",
+  "notice.duplicate-failed": "无法复制笔记。",
   "notice.trashed": "已移到废纸篓",
   "notice.copied-markdown": "已复制为 Markdown",
   "notice.copied-rich-text": "已复制为富文本",

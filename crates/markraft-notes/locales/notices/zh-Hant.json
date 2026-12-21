@@ -6,6 +6,7 @@
   "notice.update-paused": "更新已暫停：無法儲存某篇筆記。",
   "notice.copied-debug": "已拷貝除錯資訊",
   "notice.trash-failed": "無法移到垃圾桶。",
+  "notice.duplicate-failed": "無法複製筆記。",
   "notice.trashed": "已移到垃圾桶",
   "notice.copied-markdown": "已拷貝為 Markdown",
   "notice.copied-rich-text": "已拷貝為富文字",

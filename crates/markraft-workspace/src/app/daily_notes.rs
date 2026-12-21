@@ -111,7 +111,7 @@ impl WorkspaceView {
     /// Finish what the person was in the middle of, so that the note about to be
     /// made opens over settled state. Returns the number of this opening: a later
     /// one takes the screen from it.
-    fn settle_before_a_new_note(&mut self, cx: &mut Context<Self>) -> u64 {
+    pub(super) fn settle_before_a_new_note(&mut self, cx: &mut Context<Self>) -> u64 {
         self.close_popover(cx);
         self.cancel_input(cx);
         self.editor()
@@ -123,7 +123,7 @@ impl WorkspaceView {
 
     /// Take the note that storage made, unless the library has it already, as it
     /// does when another writer made the same note first.
-    fn adopt_created(&mut self, note: crate::storage::Note) -> String {
+    pub(super) fn adopt_created(&mut self, note: crate::storage::Note) -> String {
         let id = note.id.clone();
         if self.notes.library.note(&id).is_none() {
             self.notes.library.adopt(note);

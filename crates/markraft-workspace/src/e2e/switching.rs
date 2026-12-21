@@ -134,3 +134,30 @@ fn the_window_goes_back_and_forward_through_the_notes_it_showed(cx: &mut TestApp
     h.wait_for_io();
     assert_eq!(h.active_name(), "alpha.md");
 }
+
+// ⌘D opens a copy of the note on screen, edits not yet saved included, and
+// leaves the note it was made from as it was.
+#[gpui::test]
+fn duplicating_a_note_opens_a_copy_of_it(cx: &mut TestAppContext) {
+    let mut h = open_with(cx, &[("alpha.md", "alpha\n")], |_| {});
+    h.browse_to("alpha");
+    h.keys("cmd-down cmd-right");
+    h.type_text("1");
+    let original = h.active_note().id;
+    h.keys("cmd-d");
+    h.wait_for_io();
+    assert_ne!(h.active_note().id, original);
+    assert_eq!(h.markdown(), "alpha1");
+    h.keys("cmd-down cmd-right");
+    h.type_text("2");
+    h.save();
+    assert_eq!(h.files().len(), 2, "{:?}", h.files());
+    assert_eq!(
+        h.wait_for_file("alpha.md", |text| text.contains('1')),
+        "alpha1\n",
+        "typing in the copy reached the note it was made from"
+    );
+    h.keys("cmd-[");
+    h.wait_for_io();
+    assert_eq!(h.active_note().id, original);
+}

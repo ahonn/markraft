@@ -69,6 +69,7 @@ actions!(
         HideWindow,
         Show,
         NewNote,
+        DuplicateNote,
         Browse,
         Actions,
         /// vim's `:`: the actions panel, with a `:` typed in it.
@@ -1411,6 +1412,88 @@ impl WorkspaceView {
             }
             self.notes_changed(cx);
         }
+    }
+    /// A copy of the note on screen, opened in its place.
+    ///
+    /// A note with a file in the notes folder is copied beside that file, under
+    /// its name and the first number that is free, so the links it holds to
+    /// pictures and other notes still lead where they did. Any other note has no
+    /// place of its own to copy into, and its copy is a new note like any other.
+    fn duplicate_note(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.is_reloading() {
+            return;
+        }
+        self.editor().update(cx, |e, cx| e.cancel_composition(cx));
+        self.sync_documents(cx);
+        let snapshot = self.notes.library.active_note().clone();
+        let beside = (self.backing() != Backing::Records)
+            .then_some(())
+            .and(self.path.as_deref())
+            .zip(snapshot.path.as_deref())
+            .and_then(|(root, path)| path.strip_prefix(root).ok())
+            .and_then(|relative| self.free_copy_name(relative));
+        let (Some(relative), Some(persistence)) = (beside, &self.notes.persistence) else {
+            self.open_new_note(snapshot.document, window, cx);
+            return;
+        };
+        let rendering = persistence.snapshot_async(
+            snapshot,
+            self.notes.library.generation(),
+            self.preferences.editor.auto_number_equations,
+        );
+        let opening = self.settle_before_a_new_note(cx);
+        self.run_io(rendering, window, cx, move |this, rendered, window, cx| {
+            let (Ok(rendered), Some(persistence)) = (rendered, &this.notes.persistence) else {
+                this.inform(Message::new("notice.duplicate-failed"), cx);
+                return;
+            };
+            let markdown = rendered.markdown;
+            let creating = persistence.create_note_async(crate::persistence::NewNote {
+                relative,
+                template: None,
+                fill: Box::new(move |_| markdown),
+            });
+            this.run_io(creating, window, cx, move |this, created, window, cx| {
+                let Ok(created) = created else {
+                    this.inform(Message::new("notice.duplicate-failed"), cx);
+                    return;
+                };
+                let id = this.adopt_created(created.note);
+                if this.io.opening == opening {
+                    this.select_note(&id, window, cx);
+                }
+                this.notes_changed(cx);
+            });
+        });
+    }
+    /// The name a copy of the file at `relative` takes: the same name with the
+    /// first number from 2 that no note in the folder has, compared as the file
+    /// system compares names. A copy of a copy is numbered after the note both
+    /// came from, so `plan 2` gives `plan 3` and not `plan 2 2`.
+    fn free_copy_name(&self, relative: &std::path::Path) -> Option<PathBuf> {
+        let root = self.path.as_deref()?;
+        let stem = relative.file_stem()?.to_str()?;
+        let extension = relative.extension()?.to_str()?;
+        let taken: std::collections::HashSet<String> = self
+            .notes
+            .library
+            .notes
+            .iter()
+            .filter_map(|note| note.path.as_deref()?.strip_prefix(root).ok())
+            .map(|path| path.to_string_lossy().to_lowercase())
+            .collect();
+        let is_taken = |name: &str| {
+            let path = relative.with_file_name(format!("{name}.{extension}"));
+            taken.contains(&path.to_string_lossy().to_lowercase())
+        };
+        let stem = stem
+            .rsplit_once(' ')
+            .filter(|(original, number)| number.parse::<u32>().is_ok() && is_taken(original))
+            .map_or(stem, |(original, _)| original);
+        (2..)
+            .map(|number| format!("{stem} {number}"))
+            .find(|name| !is_taken(name))
+            .map(|name| relative.with_file_name(format!("{name}.{extension}")))
     }
     /// Whether ⌘[ or ⌘] has a note to go to.
     fn can_step_history(&self, forward: bool) -> bool {
@@ -3149,6 +3232,7 @@ pub fn bind_app_keys(cx: &mut App) {
         // so vim users have a key besides `:q`.
         KeyBinding::new("cmd-w", HideWindow, Some("WorkspaceView")),
         KeyBinding::new("cmd-n", NewNote, Some("WorkspaceView")),
+        KeyBinding::new("cmd-d", DuplicateNote, Some("WorkspaceView")),
         KeyBinding::new("cmd-p", Browse, Some("WorkspaceView")),
         KeyBinding::new("cmd-k", Actions, Some("WorkspaceView")),
         // Only where vim reads keys as commands and has nothing half-typed, so `:` is

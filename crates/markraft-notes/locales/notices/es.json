@@ -6,6 +6,7 @@
   "notice.update-paused": "Actualización en pausa: no se pudo guardar una nota.",
   "notice.copied-debug": "Información de depuración copiada",
   "notice.trash-failed": "No se pudo trasladar a la papelera.",
+  "notice.duplicate-failed": "No se pudo duplicar la nota.",
   "notice.trashed": "Trasladada a la papelera",
   "notice.copied-markdown": "Copiado como Markdown",
   "notice.copied-rich-text": "Copiado como texto enriquecido",

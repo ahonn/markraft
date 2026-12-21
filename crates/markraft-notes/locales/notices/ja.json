@@ -6,6 +6,7 @@
   "notice.update-paused": "アップデートを一時停止しました：保存できないノートがあります。",
   "notice.copied-debug": "デバッグ情報をコピーしました",
   "notice.trash-failed": "ゴミ箱に入れられませんでした。",
+  "notice.duplicate-failed": "ノートを複製できませんでした。",
   "notice.trashed": "ゴミ箱に入れました",
   "notice.copied-markdown": "Markdownとしてコピーしました",
   "notice.copied-rich-text": "リッチテキストとしてコピーしました",

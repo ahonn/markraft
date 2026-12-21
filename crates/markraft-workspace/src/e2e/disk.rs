@@ -710,3 +710,31 @@ fn rename_after_a_name_conflict_updates_open_backlinks_and_keeps_them_editable(
     );
     assert_eq!(h.files(), ["Backlinks.md", "Renamed.md"]);
 }
+
+// A copy is written beside the file it copies, under that file's name and the
+// first free number, and keeps the spelling the file has. A copy of a copy is
+// numbered after the file both came from.
+#[gpui::test]
+fn a_duplicate_is_written_beside_the_file_it_copies(cx: &mut TestAppContext) {
+    let mut h = open_with(
+        cx,
+        &[("sub/plan.md", "* plan\n"), ("alpha.md", "alpha\n")],
+        |_| {},
+    );
+    h.browse_to("plan");
+    h.keys("cmd-d");
+    h.wait_for_io();
+    assert_eq!(h.active_name(), "plan 2.md");
+    assert_eq!(
+        h.wait_for_file("sub/plan 2.md", |text| !text.is_empty()),
+        "* plan\n"
+    );
+    h.keys("cmd-d");
+    h.wait_for_io();
+    assert_eq!(h.active_name(), "plan 3.md");
+    assert_eq!(
+        h.wait_for_file("sub/plan 3.md", |text| !text.is_empty()),
+        "* plan\n"
+    );
+    assert_eq!(h.stored("sub/plan.md"), "* plan\n");
+}

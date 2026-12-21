@@ -40,6 +40,7 @@
     "delete-row": "행 삭제",
     "delete-table": "표 삭제",
     "divider": "구분선",
+    "duplicate-note": "노트 복제",
     "export-markdown": "Markdown 내보내기…",
     "export-html": "HTML 내보내기…",
     "export-pdf": "PDF 내보내기…",

@@ -6,6 +6,7 @@
   "notice.update-paused": "Mise à jour en pause : une note n’a pas pu être enregistrée.",
   "notice.copied-debug": "Infos de débogage copiées",
   "notice.trash-failed": "Impossible de placer dans la corbeille.",
+  "notice.duplicate-failed": "Impossible de dupliquer la note.",
   "notice.trashed": "Note placée dans la corbeille",
   "notice.copied-markdown": "Copié en Markdown",
   "notice.copied-rich-text": "Copié en texte enrichi",

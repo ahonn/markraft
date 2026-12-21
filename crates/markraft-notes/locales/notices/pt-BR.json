@@ -6,6 +6,7 @@
   "notice.update-paused": "Atualização pausada: não foi possível salvar uma nota.",
   "notice.copied-debug": "Informações de depuração copiadas",
   "notice.trash-failed": "Não foi possível mover para o Lixo.",
+  "notice.duplicate-failed": "Não foi possível duplicar a nota.",
   "notice.trashed": "Movida para o Lixo",
   "notice.copied-markdown": "Copiado como Markdown",
   "notice.copied-rich-text": "Copiado como texto formatado",

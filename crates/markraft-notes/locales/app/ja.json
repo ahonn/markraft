@@ -40,6 +40,7 @@
     "delete-row": "行を削除",
     "delete-table": "表を削除",
     "divider": "区切り線",
+    "duplicate-note": "ノートを複製",
     "export-markdown": "Markdownを書き出す…",
     "export-html": "HTMLを書き出す…",
     "export-pdf": "PDFを書き出す…",

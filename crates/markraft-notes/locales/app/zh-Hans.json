@@ -40,6 +40,7 @@
     "delete-row": "删除行",
     "delete-table": "删除表格",
     "divider": "分隔线",
+    "duplicate-note": "复制笔记",
     "export-markdown": "导出 Markdown…",
     "export-html": "导出 HTML…",
     "export-pdf": "导出 PDF…",

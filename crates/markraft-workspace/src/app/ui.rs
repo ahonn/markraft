@@ -45,6 +45,8 @@ enum Intent {
     New,
     /// A new note named by what Browse was asked for and did not find.
     NewTitled(String),
+    /// A copy of the note on screen.
+    Duplicate,
     /// Today's daily note, and the ones either side of the daily note on screen.
     DailyToday,
     DailyPrevious,
@@ -136,6 +138,7 @@ enum Intent {
 fn shortcut_label(intent: &Intent) -> &'static str {
     match intent {
         Intent::New => "⌘N",
+        Intent::Duplicate => "⌘D",
         Intent::Browse => "⌘P",
         Intent::PreviousNote => "⌘[",
         Intent::NextNote => "⌘]",
@@ -192,6 +195,7 @@ impl Intent {
     fn action_group(&self) -> ActionGroup {
         match self {
             Self::New
+            | Self::Duplicate
             | Self::DailyToday
             | Self::DailyPrevious
             | Self::DailyNext
@@ -341,6 +345,7 @@ fn intent_icon(intent: &Intent) -> Icon {
         Intent::Pin => Icon::Pin,
         Intent::Delete | Intent::TrashNote(_) => Icon::Trash,
         Intent::CopyMarkdown | Intent::CopyRichText | Intent::CopyLink => Icon::Copy,
+        Intent::Duplicate => Icon::Duplicate,
         Intent::Export | Intent::ExportHtml | Intent::ExportPdf => Icon::Export,
         Intent::Print => Icon::Print,
         Intent::SendToObsidian(_) => Icon::Send,
@@ -405,6 +410,10 @@ impl WorkspaceView {
             Intent::Edit(command) => self.edit_selection(command, window, cx),
             Intent::New => self.new_note(window, cx),
             Intent::NewTitled(title) => self.new_note_titled(&title, window, cx),
+            Intent::Duplicate => {
+                self.intent(Intent::Back, window, cx);
+                self.duplicate_note(window, cx);
+            }
             Intent::DailyToday => {
                 self.open_daily_note(daily_notes::today(), window, cx);
             }
@@ -1788,6 +1797,11 @@ impl WorkspaceView {
                 },
                 Intent::Pin,
             ),
+            Command::new(
+                "duplicate-note",
+                "command.duplicate-note",
+                Intent::Duplicate,
+            ),
             Command::new("browse-action", "command.browse-notes", Intent::Browse).ex(&[
                 ("ls", 2),
                 ("buffers", 7),
@@ -2557,6 +2571,9 @@ impl Render for WorkspaceView {
             .on_action(cx.listener(|this, _: &Hide, w, cx| this.dismiss(w, cx)))
             .on_action(cx.listener(|this, _: &HideWindow, w, cx| this.intent(Intent::Hide, w, cx)))
             .on_action(cx.listener(|this, _: &NewNote, w, cx| this.intent(Intent::New, w, cx)))
+            .on_action(
+                cx.listener(|this, _: &DuplicateNote, w, cx| this.intent(Intent::Duplicate, w, cx)),
+            )
             .on_action(cx.listener(|this, _: &Browse, w, cx| this.intent(Intent::Browse, w, cx)))
             .on_action(
                 cx.listener(|this, _: &PreviousNote, w, cx| {
