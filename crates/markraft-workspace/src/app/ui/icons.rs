@@ -31,6 +31,8 @@ define_icons! {
     PreviousDay => "chevron.backward",
     NextDay => "chevron.forward",
     Duplicate => "plus.square.on.square",
+    // Whether a screen capture shows the note window.
+    Capture => "rectangle.dashed",
     // The note shown before this one, and the one gone back from.
     Back => "arrow.backward",
     Forward => "arrow.forward",

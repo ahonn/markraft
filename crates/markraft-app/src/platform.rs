@@ -256,6 +256,22 @@ impl Platform {
         Ok(())
     }
 
+    /// Leave the note out of screenshots, recordings and shared screens, or let
+    /// them show it as they show any window.
+    pub fn set_hidden_from_capture(
+        &self,
+        window: &gpui::Window,
+        hidden: bool,
+    ) -> Result<(), Message> {
+        let native = native_window(window)?;
+        // NSWindowSharingNone, or NSWindowSharingReadOnly, which a window starts with.
+        let sharing: usize = if hidden { 0 } else { 1 };
+        unsafe {
+            let _: () = msg_send![native, setSharingType: sharing];
+        }
+        Ok(())
+    }
+
     /// Show or hide the icon in the menu bar. A hidden status item keeps its image
     /// and menu, so showing it again rebuilds nothing.
     pub fn set_menu_bar_icon(&self, visible: bool) -> Result<(), Message> {
@@ -722,6 +738,9 @@ impl markraft_workspace::standalone::platform::PlatformServices for Platform {
     }
     fn set_menu_bar_icon(&self, visible: bool) -> Result<(), Message> {
         Platform::set_menu_bar_icon(self, visible)
+    }
+    fn set_hidden_from_capture(&self, window: &gpui::Window, hidden: bool) -> Result<(), Message> {
+        Platform::set_hidden_from_capture(self, window, hidden)
     }
     fn launch_at_login_enabled(&self) -> bool {
         Platform::launch_at_login_enabled(self)

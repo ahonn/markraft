@@ -22,6 +22,7 @@
     "show-word-count": "Show word or character count",
     "all-spaces": "Show on all desktops",
     "follow-pointer": "Open on the display with the pointer",
+    "hide-from-capture": "Hide from screenshots and screen sharing",
     "default": "Default",
     "font": "Font",
     "font-system": "System",

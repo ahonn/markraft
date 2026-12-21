@@ -22,6 +22,7 @@
     "show-word-count": "Mostrar el número de palabras o caracteres",
     "all-spaces": "Mostrar en todos los escritorios",
     "follow-pointer": "Abrir en la pantalla del puntero",
+    "hide-from-capture": "Ocultar en capturas de pantalla",
     "default": "Predeterminado",
     "font": "Fuente",
     "font-system": "Sistema",

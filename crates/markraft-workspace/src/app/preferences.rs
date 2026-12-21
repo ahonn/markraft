@@ -104,6 +104,12 @@ impl WorkspaceView {
         {
             self.feedback.set_platform_error(Some(error));
         }
+        if before.hide_from_capture != now.hide_from_capture
+            && let Some(platform) = &self.platform
+            && let Err(error) = platform.set_hidden_from_capture(window, now.hide_from_capture)
+        {
+            self.feedback.set_platform_error(Some(error));
+        }
         if before.menu_bar_icon != now.menu_bar_icon
             && let Some(platform) = &self.platform
             && let Err(error) = platform.set_menu_bar_icon(now.menu_bar_icon)

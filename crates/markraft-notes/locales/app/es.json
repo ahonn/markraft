@@ -51,6 +51,8 @@
     "heading-5": "Encabezado 5",
     "heading-6": "Encabezado 6",
     "hide-window": "Ocultar ventana",
+    "hide-from-capture": "Ocultar en capturas de pantalla",
+    "show-in-capture": "Mostrar en capturas de pantalla",
     "inline-code": "Código en línea",
     "italic": "Cursiva",
     "link": "Enlace",

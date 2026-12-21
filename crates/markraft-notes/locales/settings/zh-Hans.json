@@ -22,6 +22,7 @@
     "show-word-count": "显示字数或字符数",
     "all-spaces": "在所有桌面上显示",
     "follow-pointer": "在指针所在的显示器上打开",
+    "hide-from-capture": "在截屏和屏幕共享中隐藏",
     "default": "默认",
     "font": "字体",
     "font-system": "系统",

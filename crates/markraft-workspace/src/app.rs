@@ -3134,7 +3134,8 @@ const LIVE_META_CHARS: usize = 38;
 /// height and lets the editor scroll instead.
 const MINIMUM_HEIGHT: Pixels = px(220.);
 /// What the preferences ask of the platform: the global shortcuts, whether the note
-/// floats above other apps, and whether the menu bar shows the icon. A shortcut that
+/// floats above other apps, whether a screen capture shows it, and whether the menu
+/// bar shows the icon. A shortcut that
 /// cannot be had does not stop the rest.
 fn apply_platform_preferences(
     platform: &mut Platform,
@@ -3143,12 +3144,14 @@ fn apply_platform_preferences(
 ) -> Result<(), Message> {
     let on_top = platform.set_always_on_top(window, preferences.always_on_top);
     let spaces = platform.set_all_spaces(window, preferences.all_spaces);
+    let capture = platform.set_hidden_from_capture(window, preferences.hide_from_capture);
     let icon = platform.set_menu_bar_icon(preferences.menu_bar_icon);
     let toggle = platform.set_shortcut(Shortcut::Toggle, &preferences.hotkey);
     let new_note = platform.set_shortcut(Shortcut::NewNote, &preferences.new_note_hotkey);
     let daily_note = platform.set_shortcut(Shortcut::DailyNote, &preferences.daily_note_hotkey);
     on_top
         .and(spaces)
+        .and(capture)
         .and(icon)
         .and(toggle)
         .and(new_note)

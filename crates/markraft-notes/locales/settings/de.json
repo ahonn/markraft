@@ -22,6 +22,7 @@
     "show-word-count": "Wort- oder Zeichenanzahl anzeigen",
     "all-spaces": "Auf allen Schreibtischen anzeigen",
     "follow-pointer": "Auf dem Display mit dem Zeiger öffnen",
+    "hide-from-capture": "In Bildschirmaufnahmen ausblenden",
     "default": "Standard",
     "font": "Schrift",
     "font-system": "System",

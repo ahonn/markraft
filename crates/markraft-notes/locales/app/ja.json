@@ -51,6 +51,8 @@
     "heading-5": "見出し5",
     "heading-6": "見出し6",
     "hide-window": "ウインドウを隠す",
+    "hide-from-capture": "画面収録で隠す",
+    "show-in-capture": "画面収録に表示",
     "inline-code": "インラインコード",
     "italic": "斜体",
     "link": "リンク",

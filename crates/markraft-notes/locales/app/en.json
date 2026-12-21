@@ -51,6 +51,8 @@
     "heading-5": "Heading 5",
     "heading-6": "Heading 6",
     "hide-window": "Hide Window",
+    "hide-from-capture": "Hide from Screen Capture",
+    "show-in-capture": "Show in Screen Capture",
     "inline-code": "Inline Code",
     "italic": "Italic",
     "link": "Link",

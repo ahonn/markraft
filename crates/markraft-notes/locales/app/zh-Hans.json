@@ -51,6 +51,8 @@
     "heading-5": "标题 5",
     "heading-6": "标题 6",
     "hide-window": "隐藏窗口",
+    "hide-from-capture": "在屏幕录制中隐藏",
+    "show-in-capture": "在屏幕录制中显示",
     "inline-code": "行内代码",
     "italic": "斜体",
     "link": "链接",

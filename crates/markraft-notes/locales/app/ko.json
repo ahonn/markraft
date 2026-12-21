@@ -51,6 +51,8 @@
     "heading-5": "제목 5",
     "heading-6": "제목 6",
     "hide-window": "윈도우 가리기",
+    "hide-from-capture": "화면 캡처에서 가리기",
+    "show-in-capture": "화면 캡처에 표시",
     "inline-code": "인라인 코드",
     "italic": "이탤릭체",
     "link": "링크",

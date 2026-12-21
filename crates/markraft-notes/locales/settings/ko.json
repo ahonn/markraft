@@ -22,6 +22,7 @@
     "show-word-count": "단어 수 또는 문자 수 표시",
     "all-spaces": "모든 데스크탑에 표시",
     "follow-pointer": "포인터가 있는 디스플레이에서 열기",
+    "hide-from-capture": "화면 캡처와 화면 공유에서 가리기",
     "default": "기본",
     "font": "서체",
     "font-system": "시스템",

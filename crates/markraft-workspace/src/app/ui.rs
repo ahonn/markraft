@@ -58,6 +58,8 @@ enum Intent {
     Actions,
     ToggleFormatToolbar,
     ToggleCount,
+    /// Whether a screenshot, a recording or a shared screen shows the note window.
+    ToggleCapture,
     FormatMenu(FormatMenu),
     Settings,
     Link,
@@ -363,6 +365,7 @@ fn intent_icon(intent: &Intent) -> Icon {
         Intent::CopyCodeBlock => Icon::Copy,
         Intent::ToggleFormatToolbar => Icon::Text,
         Intent::ToggleCount => Icon::Count,
+        Intent::ToggleCapture => Icon::Capture,
         // Anything that hands the note to something outside Markraft.
         Intent::OpenLink | Intent::OpenExternally => Icon::External,
         Intent::Reveal | Intent::RevealNote | Intent::ChooseFolder | Intent::UseDefaultFolder => {
@@ -441,6 +444,11 @@ impl WorkspaceView {
                 self.set_panel(Panel::Editor, cx);
                 self.focus_editor(window, cx);
                 cx.notify();
+            }
+            Intent::ToggleCapture => {
+                self.intent(Intent::Back, window, cx);
+                let hide = !self.preferences.hide_from_capture;
+                self.set_preference(Pref::HideFromCapture(hide), window, cx);
             }
             Intent::FormatMenu(menu) => self.open_format_menu(menu, window, cx),
             Intent::Settings => {
@@ -2025,6 +2033,18 @@ impl WorkspaceView {
                 "next-note",
                 "command.next-note",
                 Intent::NextNote,
+            ));
+        }
+        // Only the application's own window is this view's to keep out of a capture.
+        if self.platform.is_some() {
+            items.push(Command::new(
+                "toggle-capture",
+                if self.preferences.hide_from_capture {
+                    "command.show-in-capture"
+                } else {
+                    "command.hide-from-capture"
+                },
+                Intent::ToggleCapture,
             ));
         }
         // Stepping between daily notes is offered from a daily note, towards a day

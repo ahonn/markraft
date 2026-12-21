@@ -1276,6 +1276,15 @@ impl SettingsView {
                         self.sender(|value| Change::Pref(Pref::FollowPointer(value))),
                     )
                     .into_any_element(),
+                    checkbox(
+                        "hide-from-capture",
+                        s.i18n.text("settings.hide-from-capture"),
+                        s.preferences.hide_from_capture,
+                        false,
+                        p,
+                        self.sender(|value| Change::Pref(Pref::HideFromCapture(value))),
+                    )
+                    .into_any_element(),
                 ],
                 p,
             ),

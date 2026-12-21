@@ -51,6 +51,8 @@
     "heading-5": "標題 5",
     "heading-6": "標題 6",
     "hide-window": "隱藏視窗",
+    "hide-from-capture": "在螢幕錄製中隱藏",
+    "show-in-capture": "在螢幕錄製中顯示",
     "inline-code": "行內程式碼",
     "italic": "斜體",
     "link": "連結",

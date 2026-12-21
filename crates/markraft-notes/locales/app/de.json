@@ -51,6 +51,8 @@
     "heading-5": "Überschrift 5",
     "heading-6": "Überschrift 6",
     "hide-window": "Fenster ausblenden",
+    "hide-from-capture": "In Bildschirmaufnahmen ausblenden",
+    "show-in-capture": "In Bildschirmaufnahmen einblenden",
     "inline-code": "Inline-Code",
     "italic": "Kursiv",
     "link": "Link",

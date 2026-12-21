@@ -51,6 +51,8 @@
     "heading-5": "Titre 5",
     "heading-6": "Titre 6",
     "hide-window": "Masquer la fenêtre",
+    "hide-from-capture": "Masquer dans les captures d’écran",
+    "show-in-capture": "Afficher dans les captures d’écran",
     "inline-code": "Code en ligne",
     "italic": "Italique",
     "link": "Lien",
