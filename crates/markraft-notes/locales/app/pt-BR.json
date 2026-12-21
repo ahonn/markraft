@@ -124,6 +124,7 @@
   "notes": {
     "title": "Notas",
     "no-matches": "Nenhuma nota encontrada",
+    "create": "Criar “%{title}”",
     "current": "Atual",
     "no-file": "Ainda sem arquivo",
     "edited-today": "Editada hoje",

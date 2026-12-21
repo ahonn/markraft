@@ -124,6 +124,7 @@
   "notes": {
     "title": "筆記",
     "no-matches": "沒有符合的筆記",
+    "create": "新增「%{title}」",
     "current": "目前筆記",
     "no-file": "尚無檔案",
     "edited-today": "今天編輯",

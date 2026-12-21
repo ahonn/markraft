@@ -124,6 +124,7 @@
   "notes": {
     "title": "笔记",
     "no-matches": "没有匹配的笔记",
+    "create": "新建“%{title}”",
     "current": "当前笔记",
     "no-file": "尚无文件",
     "edited-today": "今天编辑",

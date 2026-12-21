@@ -124,6 +124,7 @@
   "notes": {
     "title": "ノート",
     "no-matches": "一致するノートがありません",
+    "create": "「%{title}」を作成",
     "current": "現在のノート",
     "no-file": "ファイル未作成",
     "edited-today": "今日編集",

@@ -68,3 +68,29 @@ fn a_note_found_by_its_text_opens_on_the_match(cx: &mut TestAppContext) {
     let selection = h.selection();
     assert!(selection.is_cursor(), "{selection:?}");
 }
+
+// A search that finds no note offers to make one. The words searched for are
+// its first line, and typing goes on below them.
+#[gpui::test]
+fn a_search_that_finds_nothing_makes_a_note_of_that_name(cx: &mut TestAppContext) {
+    let mut h = open_with(cx, &[("alpha.md", "alpha\n")], |_| {});
+    h.browse_to("Meeting notes");
+    h.type_text("agenda");
+    assert_eq!(h.markdown(), "Meeting notes\n\nagenda");
+    h.save();
+    assert_eq!(
+        h.wait_for_file("Meeting notes.md", |text| text.contains("agenda")),
+        "Meeting notes\n\nagenda\n"
+    );
+
+    // A search that finds a note still opens it, and makes nothing.
+    h.browse_to("alpha");
+    assert_eq!(h.active_name(), "alpha.md");
+    assert_eq!(h.files().len(), 2, "{:?}", h.files());
+
+    // Return on an empty list with nothing asked for makes nothing either.
+    h.keys("cmd-p");
+    h.type_text("   ");
+    h.keys("enter");
+    assert_eq!(h.files().len(), 2, "{:?}", h.files());
+}

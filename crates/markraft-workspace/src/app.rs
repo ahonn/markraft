@@ -1336,25 +1336,58 @@ impl WorkspaceView {
         }
     }
     fn new_note(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.is_reloading() {
+        self.open_new_note(doc::empty(), window, cx);
+    }
+    /// A new note that says `title` on its first line, with the caret on the line
+    /// below it: the name is settled, and what the person types next is the note.
+    fn new_note_titled(&mut self, title: &str, window: &mut Window, cx: &mut Context<Self>) {
+        use markraft_commonmark::schema as md;
+        let schema = doc::schema();
+        let line = |content: Vec<Node>| {
+            schema
+                .node(md::PARAGRAPH, content)
+                .expect("a paragraph of text is valid")
+        };
+        let document = schema
+            .doc([line(vec![schema.text(title)]), line(Vec::new())])
+            .expect("two paragraphs are a valid document");
+        if !self.open_new_note(document, window, cx) {
             return;
+        }
+        self.editor().update(cx, |editor, cx| {
+            let end =
+                markraft_core::Selection::at_end(editor.state().schema(), editor.state().doc());
+            editor.dispatch([markraft_core::TransactionSpec::new().selection(end)], cx);
+        });
+    }
+    /// Whether the note was made. It is not while a reload is replacing the
+    /// library, nor before there is a folder to keep it in.
+    fn open_new_note(
+        &mut self,
+        document: Node,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if self.is_reloading() {
+            return false;
         }
         self.io.opening += 1;
         self.close_popover(cx);
         self.cancel_input(cx);
         if self.notes.persistence.is_none() {
             self.choose_folder(window, cx);
-            return;
+            return false;
         }
         self.editor().update(cx, |e, cx| e.cancel_composition(cx));
         self.sync_documents(cx);
-        self.notes.library.new_note(doc::empty());
+        self.notes.library.new_note(document);
         self.ensure_session(window, cx);
         self.set_panel(Panel::Editor, cx);
         if !self.find_open {
             self.focus_editor(window, cx);
         }
         self.notes_changed(cx);
+        true
     }
     fn select_note(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.context_menus.dismiss();

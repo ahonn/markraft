@@ -43,6 +43,8 @@ const FIND_TIGHT_GAP: f32 = 2.;
 #[derive(Clone)]
 enum Intent {
     New,
+    /// A new note named by what Browse was asked for and did not find.
+    NewTitled(String),
     /// Today's daily note, and the ones either side of the daily note on screen.
     DailyToday,
     DailyPrevious,
@@ -322,7 +324,7 @@ fn ex_line(query: &str) -> Option<&str> {
 /// The icon a command shows in the ⌘K panel and in the `/` menu.
 fn intent_icon(intent: &Intent) -> Icon {
     match intent {
-        Intent::New => Icon::Plus,
+        Intent::New | Intent::NewTitled(_) => Icon::Plus,
         Intent::DailyToday => Icon::Calendar,
         Intent::DailyPrevious => Icon::PreviousDay,
         Intent::DailyNext => Icon::NextDay,
@@ -393,6 +395,7 @@ impl WorkspaceView {
         match intent {
             Intent::Edit(command) => self.edit_selection(command, window, cx),
             Intent::New => self.new_note(window, cx),
+            Intent::NewTitled(title) => self.new_note_titled(&title, window, cx),
             Intent::DailyToday => {
                 self.open_daily_note(daily_notes::today(), window, cx);
             }
@@ -1384,6 +1387,10 @@ impl WorkspaceView {
         // The person has just found a note and has not started to type in it.
         self.request_rating_when_due();
     }
+    /// The first line of the note Browse offers to make when `query` finds none.
+    fn new_note_title(query: &str) -> Option<&str> {
+        Some(query.trim()).filter(|title| !title.is_empty())
+    }
     fn picker(&self, heading: bool, cx: &mut Context<Self>) -> Div {
         let query = self.query().read(cx).text().to_owned();
         let notes = self.matching_notes(query.trim());
@@ -1402,14 +1409,30 @@ impl WorkspaceView {
             .pr(thumb_lane(px(8.), self.picker.browse_scroll()))
             .pb_2();
         if notes.is_empty() {
-            list = list.child(
-                div()
+            list = list.child(match Self::new_note_title(&query) {
+                // Nothing to choose between, so the one row is the selected one.
+                Some(title) => self
+                    .row(
+                        "create-note",
+                        self.i18n.text_with("notes.create", &[("title", title)]),
+                        "",
+                        None,
+                        Intent::NewTitled(title.to_owned()),
+                        cx,
+                    )
+                    .h(ACTION_ROW_HEIGHT)
+                    .text_size(px(14.))
+                    .aria_selected(true)
+                    .bg(self.selected_color())
+                    .into_any_element(),
+                None => div()
                     .py_6()
                     .text_center()
                     .text_size(px(13.))
                     .text_color(self.muted())
-                    .child(self.i18n.text("notes.no-matches")),
-            );
+                    .child(self.i18n.text("notes.no-matches"))
+                    .into_any_element(),
+            });
         }
         for (index, note) in notes.iter().enumerate() {
             let id = note.id.clone();
@@ -1723,6 +1746,11 @@ impl WorkspaceView {
                     if let Some(note) = notes.get(self.picker.row()) {
                         let id = note.id.clone();
                         self.select_result(&id, window, cx);
+                    } else if let Some(title) =
+                        Self::new_note_title(&query).filter(|_| notes.is_empty())
+                    {
+                        let title = title.to_owned();
+                        self.intent(Intent::NewTitled(title), window, cx);
                     }
                 }
                 _ => return false,
@@ -2312,11 +2340,14 @@ impl WorkspaceView {
         let available = (viewport.height - top - px(16.)).max(px(0.));
         let desired = match self.interaction.panel() {
             Panel::Browse => {
-                let n = self
-                    .matching_notes(self.query().read(cx).text().trim())
-                    .len();
+                let query = self.query().read(cx).text().to_owned();
+                let n = self.matching_notes(query.trim()).len();
                 let heading = 26.;
-                let rows = if n == 0 { 72. } else { 58. * n as f32 };
+                let rows = match n {
+                    0 if Self::new_note_title(&query).is_some() => 36.,
+                    0 => 72.,
+                    n => 58. * n as f32,
+                };
                 px(44. + heading + rows + 8.)
             }
             Panel::Actions => {

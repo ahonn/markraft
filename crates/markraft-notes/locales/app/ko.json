@@ -124,6 +124,7 @@
   "notes": {
     "title": "노트",
     "no-matches": "일치하는 노트 없음",
+    "create": "“%{title}” 만들기",
     "current": "현재 노트",
     "no-file": "아직 파일 없음",
     "edited-today": "오늘 편집됨",
