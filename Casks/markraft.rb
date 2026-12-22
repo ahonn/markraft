@@ -1,6 +1,6 @@
 cask "markraft" do
-  version "1.0.1"
-  sha256 "498812c391d3354c47345a30ae3903f0b12e37a7b3221f821250494243ba0421"
+  version "1.1.0"
+  sha256 "5b0e0da36113adf36f48a2c94294be7c6036011b67032987423ddf4dcb720c2e"
 
   url "https://github.com/ahonn/markraft/releases/download/v#{version}/Markraft-#{version}-universal.dmg"
   name "Markraft"
