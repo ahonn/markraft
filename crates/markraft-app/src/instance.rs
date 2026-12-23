@@ -5,10 +5,6 @@ use std::{
     cell::Cell,
     fs::{File, OpenOptions, TryLockError},
     io::{self, Read, Write},
-    os::unix::{
-        ffi::OsStringExt,
-        fs::{OpenOptionsExt, PermissionsExt},
-    },
     path::{Path, PathBuf},
     sync::{
         Arc,
@@ -123,7 +119,6 @@ impl Instance {
             .write(true)
             .create(true)
             .truncate(false)
-            .mode(0o600)
             .open(&lock_path)
             .map_err(|error| crate::fs::describe(file, &error))?;
         let deadline = Instant::now() + Duration::from_secs(2);
@@ -136,7 +131,7 @@ impl Instance {
                     // for this instance's lifetime. A simultaneous launcher waits below.
                     lock.set_len(0)
                         .map_err(|error| crate::fs::describe(file, &error))?;
-                    lock.write_all(channel.directory.path().as_os_str().as_encoded_bytes())
+                    lock.write_all(&path_bytes(channel.directory.path()))
                         .and_then(|_| lock.sync_all())
                         .map_err(|error| crate::fs::describe(file, &error))?;
                     let (sender, pending) = mpsc::sync_channel(MAX_PENDING);
@@ -153,7 +148,7 @@ impl Instance {
                     if let Ok(address) = std::fs::read(&lock_path)
                         && !address.is_empty()
                     {
-                        let address = PathBuf::from(std::ffi::OsString::from_vec(address));
+                        let address = path_from_bytes(&address);
                         if LaunchChannel::send(&address, &message).is_ok() {
                             return Ok(Launch::Forwarded);
                         }
@@ -236,12 +231,11 @@ impl LaunchChannel {
     fn create(root: &Path) -> io::Result<Self> {
         let directory = tempfile::Builder::new()
             .prefix("markraft-")
-            .permissions(std::fs::Permissions::from_mode(0o700))
             .tempdir_in(root)?;
+        private_directory(directory.path())?;
         OpenOptions::new()
             .write(true)
             .create_new(true)
-            .mode(0o600)
             .open(directory.path().join("queue.lock"))?;
         let dirty = Arc::new(AtomicBool::new(true));
         let watcher_ready = Arc::new(AtomicBool::new(false));
@@ -343,7 +337,6 @@ impl LaunchChannel {
         let mut file = OpenOptions::new()
             .write(true)
             .create_new(true)
-            .mode(0o600)
             .open(&path)?;
         // Readers hold the same lock, so they never observe an in-progress write.
         // A writer that crashes can leave an incomplete file; decoding rejects it.
@@ -416,6 +409,60 @@ impl LaunchChannel {
 fn relaunch_failure(error: &io::Error) -> StoreError {
     log::warn!("the launch channel failed: {error}");
     Message::new("error.relaunch-link").into()
+}
+
+fn path_bytes(path: &Path) -> Vec<u8> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStrExt;
+        path.as_os_str().as_bytes().to_vec()
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::ffi::OsStrExt;
+        path.as_os_str()
+            .encode_wide()
+            .flat_map(u16::to_le_bytes)
+            .collect()
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        path.to_string_lossy().into_owned().into_bytes()
+    }
+}
+
+fn path_from_bytes(bytes: &[u8]) -> PathBuf {
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStringExt;
+        PathBuf::from(std::ffi::OsString::from_vec(bytes.to_vec()))
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::ffi::OsStringExt;
+        let wide = bytes
+            .chunks_exact(2)
+            .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
+            .collect::<Vec<_>>();
+        PathBuf::from(std::ffi::OsString::from_wide(&wide))
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        PathBuf::from(String::from_utf8_lossy(bytes).into_owned())
+    }
+}
+
+fn private_directory(path: &Path) -> io::Result<()> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o700))?;
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = path;
+    }
+    Ok(())
 }
 
 fn canonical_target(file: &Path) -> Result<PathBuf, StoreError> {
@@ -646,6 +693,7 @@ mod tests {
         assert_eq!(primaries[0].requests(), vec![Request::Show; 8]);
     }
 
+    #[cfg(unix)]
     #[test]
     fn long_note_paths_and_symlink_aliases_share_the_same_instance() {
         let dir = tempfile::tempdir().unwrap();
@@ -748,6 +796,7 @@ mod tests {
         assert_eq!(channel.receive(), vec![Request::Show]);
     }
 
+    #[cfg(unix)]
     #[test]
     fn channel_files_are_private_and_removed_when_the_instance_exits() {
         let root = tempfile::tempdir().unwrap();

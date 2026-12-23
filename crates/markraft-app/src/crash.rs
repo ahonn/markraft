@@ -18,14 +18,26 @@ const UNREPORTED: &str = "unreported";
 /// How many reports are kept; older ones are removed as new ones arrive.
 const KEPT: usize = 10;
 
-/// Where reports go: `~/Library/Logs/Markraft`, or `None` without a home.
+/// Where reports go: the user's log folder, or `None` without a home.
 pub fn directory() -> Option<PathBuf> {
-    let home = std::env::var_os("HOME")?;
-    Some(PathBuf::from(home).join(if cfg!(feature = "updater-mock") {
-        "Library/Logs/Markraft Update Test"
-    } else {
-        "Library/Logs/Markraft"
-    }))
+    #[cfg(windows)]
+    {
+        let root = std::env::var_os("LOCALAPPDATA")?;
+        Some(PathBuf::from(root).join(if cfg!(feature = "updater-mock") {
+            "Markraft Update Test/Logs"
+        } else {
+            "Markraft/Logs"
+        }))
+    }
+    #[cfg(not(windows))]
+    {
+        let home = std::env::var_os("HOME")?;
+        Some(PathBuf::from(home).join(if cfg!(feature = "updater-mock") {
+            "Library/Logs/Markraft Update Test"
+        } else {
+            "Library/Logs/Markraft"
+        }))
+    }
 }
 
 /// How much of the log a report carries: what happened just before a panic

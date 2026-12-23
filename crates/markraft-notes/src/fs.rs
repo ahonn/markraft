@@ -9,7 +9,7 @@
 use crate::locale::Message;
 use std::{
     fmt,
-    fs::{self, File},
+    fs::{self, File, OpenOptions},
     io::{self, Write},
     path::{Path, PathBuf},
 };
@@ -126,18 +126,87 @@ impl From<&str> for StoreError {
 
 #[doc(hidden)]
 pub fn same_regular_file(left: &Path, right: &Path) -> bool {
-    use std::os::unix::fs::MetadataExt;
-    match (fs::symlink_metadata(left), fs::symlink_metadata(right)) {
-        (Ok(a), Ok(b)) => {
-            a.file_type().is_file()
-                && b.file_type().is_file()
-                && a.nlink() == 1
-                && b.nlink() == 1
-                && a.dev() == b.dev()
-                && a.ino() == b.ino()
-        }
+    match (file_identity(left), file_identity(right)) {
+        (Some(a), Some(b)) => a == b,
         _ => false,
     }
+}
+
+/// Device and inode, or the Windows volume and file index, for a regular file
+/// that is not a hard link. `None` when the path is missing or is not that file.
+fn file_identity(path: &Path) -> Option<(u64, u64)> {
+    let metadata = fs::symlink_metadata(path).ok()?;
+    if !metadata.file_type().is_file() || link_count(path)? != 1 {
+        return None;
+    }
+    file_index(path)
+}
+
+#[cfg(unix)]
+fn link_count(path: &Path) -> Option<u64> {
+    use std::os::unix::fs::MetadataExt;
+    fs::symlink_metadata(path)
+        .ok()
+        .map(|metadata| metadata.nlink())
+}
+
+#[cfg(unix)]
+fn file_index(path: &Path) -> Option<(u64, u64)> {
+    use std::os::unix::fs::MetadataExt;
+    let metadata = fs::symlink_metadata(path).ok()?;
+    Some((metadata.dev(), metadata.ino()))
+}
+
+#[cfg(windows)]
+fn open_for_identity(path: &Path) -> Option<File> {
+    use std::os::windows::fs::OpenOptionsExt;
+    const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+    const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+    OpenOptions::new()
+        .read(true)
+        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
+        .open(path)
+        .ok()
+}
+
+#[cfg(windows)]
+fn link_count(path: &Path) -> Option<u64> {
+    windows_file_info(path).map(|info| u64::from(info.nNumberOfLinks))
+}
+
+#[cfg(windows)]
+fn file_index(path: &Path) -> Option<(u64, u64)> {
+    let info = windows_file_info(path)?;
+    let index = (u64::from(info.nFileIndexHigh) << 32) | u64::from(info.nFileIndexLow);
+    Some((u64::from(info.dwVolumeSerialNumber), index))
+}
+
+#[cfg(windows)]
+fn windows_file_info(
+    path: &Path,
+) -> Option<windows_sys::Win32::Storage::FileSystem::BY_HANDLE_FILE_INFORMATION> {
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::Storage::FileSystem::GetFileInformationByHandle;
+    let file = open_for_identity(path)?;
+    let mut info = unsafe { std::mem::zeroed() };
+    let ok = unsafe { GetFileInformationByHandle(file.as_raw_handle(), &mut info) };
+    (ok != 0).then_some(info)
+}
+
+#[cfg(not(any(unix, windows)))]
+fn link_count(_path: &Path) -> Option<u64> {
+    Some(1)
+}
+
+#[cfg(not(any(unix, windows)))]
+fn file_index(_path: &Path) -> Option<(u64, u64)> {
+    None
+}
+
+/// How many names refer to this file. A note with more than one is left read-only.
+#[doc(hidden)]
+pub fn hard_link_count(path: &Path) -> Option<u64> {
+    link_count(path)
 }
 /// Rename `from` to `to` without ever replacing a file already there. Checking first
 /// and renaming after would leave a moment for another program to put a file at `to`,
@@ -177,10 +246,44 @@ pub fn move_without_replacing(from: &Path, to: &Path) -> Result<(), StoreError> 
             _ => return Err(describe(from, &error)),
         }
     }
-    if fs::symlink_metadata(to).is_ok() {
-        return Err(occupied());
+    #[cfg(windows)]
+    {
+        return windows_rename_exclusive(from, to).map_err(|error| {
+            if error.kind() == io::ErrorKind::AlreadyExists {
+                occupied()
+            } else {
+                describe(from, &error)
+            }
+        });
     }
-    fs::rename(from, to).map_err(|e| describe(from, &e))
+    #[cfg(not(windows))]
+    {
+        if fs::symlink_metadata(to).is_ok() {
+            return Err(occupied());
+        }
+        fs::rename(from, to).map_err(|e| describe(from, &e))
+    }
+}
+
+#[cfg(windows)]
+fn windows_rename_exclusive(from: &Path, to: &Path) -> io::Result<()> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Storage::FileSystem::{MOVEFILE_WRITE_THROUGH, MoveFileExW};
+    let wide = |path: &Path| {
+        path.as_os_str()
+            .encode_wide()
+            .chain(std::iter::once(0))
+            .collect::<Vec<u16>>()
+    };
+    let source = wide(from);
+    let target = wide(to);
+    // Without MOVEFILE_REPLACE_EXISTING, an occupied name fails instead of replacing it.
+    let moved = unsafe { MoveFileExW(source.as_ptr(), target.as_ptr(), MOVEFILE_WRITE_THROUGH) };
+    if moved != 0 {
+        Ok(())
+    } else {
+        Err(io::Error::last_os_error())
+    }
 }
 /// Moves a file into the system Trash. Returns the Trash location when the platform
 /// reports one; callers do not restore from it.
@@ -213,7 +316,36 @@ fn system_trash(path: &Path) -> Result<Option<PathBuf>, StoreError> {
         .and_then(|url| url.path())
         .map(|path| PathBuf::from(path.to_string())))
 }
-#[cfg(not(target_os = "macos"))]
+#[cfg(windows)]
+#[cfg_attr(any(test, feature = "test-support"), allow(dead_code))]
+fn system_trash(path: &Path) -> Result<Option<PathBuf>, StoreError> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::UI::Shell::{
+        FO_DELETE, FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_SILENT, SHFILEOPSTRUCTW, SHFileOperationW,
+    };
+    let mut wide: Vec<u16> = path.as_os_str().encode_wide().chain([0, 0]).collect();
+    let mut operation = SHFILEOPSTRUCTW {
+        hwnd: std::ptr::null_mut(),
+        wFunc: FO_DELETE,
+        pFrom: wide.as_mut_ptr(),
+        pTo: std::ptr::null(),
+        fFlags: (FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT) as u16,
+        fAnyOperationsAborted: 0,
+        hNameMappings: std::ptr::null_mut(),
+        lpszProgressTitle: std::ptr::null(),
+    };
+    let status = unsafe { SHFileOperationW(&mut operation) };
+    if status != 0 || operation.fAnyOperationsAborted != 0 {
+        return Err(describe(
+            path,
+            &io::Error::other(format!("recycle failed ({status})")),
+        ));
+    }
+    // The shell does not report the recycled path.
+    Ok(None)
+}
+
+#[cfg(not(any(target_os = "macos", windows)))]
 #[cfg_attr(any(test, feature = "test-support"), allow(dead_code))]
 fn system_trash(_path: &Path) -> Result<Option<PathBuf>, StoreError> {
     Err(Message::new("error.trash-unavailable").into())
@@ -372,7 +504,9 @@ pub fn atomic_write_shared(path: &Path, bytes: &[u8]) -> Result<(), StoreError> 
     let replaced = fs::metadata(path)
         .ok()
         .map(|metadata| metadata.permissions());
-    let mut temporary = tempfile::Builder::new();
+    let temporary = tempfile::Builder::new();
+    #[cfg(unix)]
+    let mut temporary = temporary;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -408,11 +542,25 @@ fn write_through_temporary(
     output
         .persist(path)
         .map_err(|error| describe(path, &error.error))?;
-    // Sync the directory entry as well as the file contents when the platform supports it.
-    File::open(parent)
-        .and_then(|directory| directory.sync_all())
-        .map_err(|error| describe(parent, &error))?;
+    sync_directory(parent)?;
     Ok(())
+}
+
+/// Persist a directory entry after a rename. Windows does not open a directory
+/// as a file, and the rename itself is the durable step there.
+#[doc(hidden)]
+pub fn sync_directory(parent: &Path) -> Result<(), StoreError> {
+    #[cfg(windows)]
+    {
+        let _ = parent;
+        Ok(())
+    }
+    #[cfg(not(windows))]
+    {
+        File::open(parent)
+            .and_then(|directory| directory.sync_all())
+            .map_err(|error| describe(parent, &error))
+    }
 }
 
 /// Where a write can be made to fail in tests: the disk filling up or a rename

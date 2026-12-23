@@ -8,6 +8,10 @@ mod crash;
 mod host;
 mod instance;
 mod logging;
+#[cfg(target_os = "macos")]
+mod platform;
+#[cfg(windows)]
+#[path = "platform_windows.rs"]
 mod platform;
 mod updater;
 
@@ -75,14 +79,8 @@ fn main() {
         }
     }
     let support = || {
-        PathBuf::from(
-            env::var_os("HOME").unwrap_or_else(|| fail("HOME is unavailable; use --dir PATH")),
-        )
-        .join(if cfg!(feature = "updater-mock") {
-            "Library/Application Support/Markraft Update Test"
-        } else {
-            "Library/Application Support/Markraft"
-        })
+        support_directory()
+            .unwrap_or_else(|| fail("the user folder is unavailable; use --dir PATH"))
     };
     let settings_path = settings_path.unwrap_or_else(|| support().join("settings.json"));
     let restore_files = paths.is_empty();
@@ -119,7 +117,7 @@ fn main() {
             }
         }
     }
-    let home = env::var_os("HOME").map(PathBuf::from);
+    let home = storage::user_home();
     let stored = settings.settings().notes_folder.clone();
     let directory = resolve_notes_folder(directory, stored.clone(), home.as_deref())
         .unwrap_or_else(|error| fail(&error.to_string()));
@@ -149,7 +147,11 @@ fn main() {
     application.run(move |cx: &mut App| {
         markraft_workspace::bind_workspace_keys(cx);
         // The application, rather than an embedded pane, owns process-wide Quit.
-        cx.bind_keys([KeyBinding::new("cmd-q", app::Quit, None)]);
+        cx.bind_keys([KeyBinding::new(
+            markraft_gpui::shortcut_key("cmd-q"),
+            app::Quit,
+            None,
+        )]);
         host::set_app_menus(
             &locale::I18n::for_preference(&preferences.editor.language),
             cx,
@@ -188,16 +190,24 @@ fn main() {
         }
         cx.open_window(
             WindowOptions {
-                kind: WindowKind::Floating,
+                kind: if cfg!(windows) {
+                    WindowKind::Normal
+                } else {
+                    WindowKind::Floating
+                },
                 show: !at_login,
                 focus: !at_login,
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 window_min_size: Some(gpui::size(px(360.), px(220.))),
-                is_minimizable: false,
+                is_minimizable: cfg!(windows),
                 titlebar: Some(TitlebarOptions {
                     title: Some("Markraft".into()),
-                    appears_transparent: true,
-                    traffic_light_position: Some(point(px(20.), px(20.))),
+                    appears_transparent: !cfg!(windows),
+                    traffic_light_position: if cfg!(windows) {
+                        None
+                    } else {
+                        Some(point(px(20.), px(20.)))
+                    },
                 }),
                 ..Default::default()
             },
@@ -220,9 +230,7 @@ fn main() {
                         cx,
                     )
                     .with_file_access(file_access);
-                    let cache = env::var_os("HOME")
-                        .map(PathBuf::from)
-                        .map(|home| home.join("Library/Caches/Markraft/Remote Images"));
+                    let cache = cache_directory();
                     view.set_remote_image_cache(cache, cx);
                     view
                 });
@@ -411,6 +419,39 @@ fn absolute(path: PathBuf) -> PathBuf {
         path
     } else {
         env::current_dir().unwrap().join(path)
+    }
+}
+
+fn support_directory() -> Option<PathBuf> {
+    #[cfg(windows)]
+    {
+        let root = env::var_os("APPDATA")?;
+        Some(PathBuf::from(root).join(if cfg!(feature = "updater-mock") {
+            "Markraft Update Test"
+        } else {
+            "Markraft"
+        }))
+    }
+    #[cfg(not(windows))]
+    {
+        let home = storage::user_home()?;
+        Some(home.join(if cfg!(feature = "updater-mock") {
+            "Library/Application Support/Markraft Update Test"
+        } else {
+            "Library/Application Support/Markraft"
+        }))
+    }
+}
+
+fn cache_directory() -> Option<PathBuf> {
+    #[cfg(windows)]
+    {
+        let root = env::var_os("LOCALAPPDATA")?;
+        Some(PathBuf::from(root).join("Markraft").join("Remote Images"))
+    }
+    #[cfg(not(windows))]
+    {
+        storage::user_home().map(|home| home.join("Library/Caches/Markraft/Remote Images"))
     }
 }
 

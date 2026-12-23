@@ -12,8 +12,8 @@ use crate::{
     fs::{
         StoreError, atomic_write, copy_metadata, describe,
         faults::{self, Stage},
-        inherit_folder_mode, move_to_trash, move_without_replacing, read_optional,
-        same_regular_file,
+        hard_link_count, inherit_folder_mode, move_to_trash, move_without_replacing, read_optional,
+        same_regular_file, sync_directory,
     },
     locale::Message,
     storage::{NoteNaming, Notices, WorkspaceSettings},
@@ -304,7 +304,7 @@ impl MarkdownDirectory {
         let created = known.map_or(modified, |identity| identity.created);
         let pinned = known.is_some_and(|identity| identity.pinned);
         let revision = revision(&bytes);
-        let mut read_only = unsafe_metadata(&metadata);
+        let mut read_only = unsafe_metadata(path, &metadata);
         // A file in another encoding has no Markdown to hand over. It is listed
         // with nothing in it and a reason, and is never written.
         let markdown = String::from_utf8(bytes).unwrap_or_else(|_| {
@@ -732,9 +732,7 @@ impl MarkdownDirectory {
         }
         move_without_replacing(&from, &target)?;
         let parent = target.parent().ok_or(Message::new("error.no-parent"))?;
-        File::open(parent)
-            .and_then(|f| f.sync_all())
-            .map_err(|e| describe(parent, &e))?;
+        sync_directory(parent)?;
         let identity = self.manifest.paths.remove(&from);
         if self.loose.remove(&from) {
             self.loose.insert(target.clone());
@@ -1075,14 +1073,13 @@ fn reject_symlink_components(root: &Path, path: &Path) -> Result<(), StoreError>
 }
 fn unsafe_file(path: &Path) -> Result<Option<Message>, StoreError> {
     let metadata = fs::symlink_metadata(path).map_err(|e| describe(path, &e))?;
-    Ok(unsafe_metadata(&metadata))
+    Ok(unsafe_metadata(path, &metadata))
 }
 /// [`unsafe_file`] for a file whose own metadata, not its target's, is in hand.
-fn unsafe_metadata(m: &fs::Metadata) -> Option<Message> {
-    use std::os::unix::fs::MetadataExt;
+fn unsafe_metadata(path: &Path, m: &fs::Metadata) -> Option<Message> {
     if m.file_type().is_symlink() {
         Some(Message::new("error.symlink-read-only"))
-    } else if m.nlink() > 1 {
+    } else if hard_link_count(path).is_some_and(|links| links > 1) {
         Some(Message::new("error.hardlink-read-only"))
     } else if m.permissions().readonly() {
         Some(Message::new("error.file-read-only"))
@@ -1164,9 +1161,7 @@ pub(crate) fn write_document(
         temp.persist_noclobber(path)
             .map_err(|e| describe(path, &e.error))?;
     }
-    File::open(parent)
-        .and_then(|f| f.sync_all())
-        .map_err(|e| describe(parent, &e))?;
+    sync_directory(parent)?;
     Ok(())
 }
 

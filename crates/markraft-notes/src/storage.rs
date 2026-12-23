@@ -92,9 +92,16 @@ impl TextCheckingPreferences {
 /// Folder name under `Documents` used when Settings has no notes folder yet.
 pub const DEFAULT_NOTES_FOLDER_NAME: &str = "Markraft";
 
-/// `~/Documents/Markraft` for the current user, when `HOME` is available.
+/// The user's home directory: `HOME`, or `USERPROFILE` on Windows.
+pub fn user_home() -> Option<PathBuf> {
+    env::var_os("HOME")
+        .or_else(|| env::var_os("USERPROFILE"))
+        .map(PathBuf::from)
+}
+
+/// `~/Documents/Markraft` for the current user, when a home directory is available.
 pub fn default_notes_folder() -> Option<PathBuf> {
-    Some(default_notes_folder_in(Path::new(&env::var_os("HOME")?)))
+    Some(default_notes_folder_in(&user_home()?))
 }
 
 /// Notes folder used for a fresh install under `home`.
@@ -339,12 +346,45 @@ impl EditorFont {
     /// every Mac has it.
     pub fn family(self) -> &'static str {
         match self {
-            EditorFont::System => ".SystemUIFont",
-            EditorFont::Serif => ".AppleSystemUIFontSerif",
-            EditorFont::Rounded => ".AppleSystemUIFontRounded",
-            EditorFont::Mono => ".AppleSystemUIFontMonospaced",
+            EditorFont::System => system_ui_font(),
+            EditorFont::Serif => serif_font(),
+            EditorFont::Rounded => rounded_font(),
+            EditorFont::Mono => mono_font(),
         }
     }
+}
+
+#[cfg(not(windows))]
+fn system_ui_font() -> &'static str {
+    ".SystemUIFont"
+}
+#[cfg(windows)]
+fn system_ui_font() -> &'static str {
+    "Segoe UI"
+}
+#[cfg(not(windows))]
+fn serif_font() -> &'static str {
+    ".AppleSystemUIFontSerif"
+}
+#[cfg(windows)]
+fn serif_font() -> &'static str {
+    "Georgia"
+}
+#[cfg(not(windows))]
+fn rounded_font() -> &'static str {
+    ".AppleSystemUIFontRounded"
+}
+#[cfg(windows)]
+fn rounded_font() -> &'static str {
+    "Segoe UI"
+}
+#[cfg(not(windows))]
+fn mono_font() -> &'static str {
+    ".AppleSystemUIFontMonospaced"
+}
+#[cfg(windows)]
+fn mono_font() -> &'static str {
+    "Consolas"
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

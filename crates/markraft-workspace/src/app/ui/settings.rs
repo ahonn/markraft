@@ -82,7 +82,11 @@ fn app_icon() -> Arc<Image> {
 pub(in crate::app) fn bind_keys(cx: &mut App) {
     cx.bind_keys([
         KeyBinding::new("escape", CloseSettings, Some(KEY_CONTEXT)),
-        KeyBinding::new("cmd-w", CloseSettings, Some(KEY_CONTEXT)),
+        KeyBinding::new(
+            markraft_gpui::shortcut_key("cmd-w"),
+            CloseSettings,
+            Some(KEY_CONTEXT),
+        ),
         KeyBinding::new("tab", NextControl, Some(KEY_CONTEXT)),
         KeyBinding::new("shift-tab", PreviousControl, Some(KEY_CONTEXT)),
         KeyBinding::new("left", PreviousPage, Some(TOOLBAR_CONTEXT)),
