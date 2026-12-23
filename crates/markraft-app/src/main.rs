@@ -11,6 +11,8 @@ mod crash;
 mod host;
 mod instance;
 mod logging;
+#[cfg(windows)]
+mod login_windows;
 #[cfg(target_os = "macos")]
 mod platform;
 #[cfg(windows)]

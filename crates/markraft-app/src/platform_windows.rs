@@ -241,11 +241,11 @@ impl Platform {
     }
 
     pub fn launch_at_login_enabled(&self) -> bool {
-        false
+        crate::login_windows::enabled()
     }
 
-    pub fn set_launch_at_login(&mut self, _enabled: bool) -> Result<(), Message> {
-        Ok(())
+    pub fn set_launch_at_login(&mut self, enabled: bool) -> Result<(), Message> {
+        crate::login_windows::set(enabled)
     }
 
     pub fn configure_window(&mut self, window: &mut gpui::Window) -> Result<(), Message> {

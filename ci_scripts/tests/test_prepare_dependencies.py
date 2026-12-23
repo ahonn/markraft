@@ -56,6 +56,11 @@ class PrepareDependenciesTests(unittest.TestCase):
                 member.size = len(contents)
                 archive.addfile(member, io.BytesIO(contents))
 
+    def test_applies_a_patch_checked_out_with_crlf(self):
+        self.patch_file.write_bytes(VALID_PATCH.replace(b"\n", b"\r\n"))
+        self.assertEqual(PREPARE.prepare(self.root), self.destination)
+        self.assertEqual((self.destination / "src/window.rs").read_bytes(), b"public_api\n")
+
     def test_applies_patch_and_reuses_unchanged_source(self):
         self.assertEqual(PREPARE.prepare(self.root), self.destination)
         source = self.destination / "src/window.rs"

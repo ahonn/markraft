@@ -61,3 +61,20 @@ jobs:
         run: cargo test -p markraft-app -p markraft-workspace --no-default-features --features markraft-app/mac-app-store --locked
       - name: Verify Sparkle release notes generation
         run: cargo test -p xtask --locked sparkle_embeds_release_notes_in_generated_feed -- --ignored
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: dtolnay/rust-toolchain@1.100.0
+        with:
+          components: clippy
+      - run: python scripts/prepare-dependencies.py
+      - uses: Swatinem/rust-cache@v2
+      - name: Check the Microsoft Store channel
+        run: cargo check -p markraft-app --locked --no-default-features --features microsoft-store
+      - name: Build the Microsoft Store package
+        run: cargo xtask msix
+      - name: Test launch at login on an unpackaged build
+        run: cargo test -p markraft-app --locked --no-default-features --features microsoft-store an_unpackaged_build_records_launch_at_login_in_the_run_key
