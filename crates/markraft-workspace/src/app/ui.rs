@@ -2748,7 +2748,7 @@ impl Render for WorkspaceView {
             })
             .when(cfg!(windows) && !self.embedded, |toolbar| {
                 toolbar.child(
-                    div().absolute().left(px(12.)).top(px(12.)).child(
+                    div().absolute().right(px(8.)).top(px(12.)).child(
                         self.icon_button(
                             "hide-note",
                             self.i18n.text("command.hide-window"),
@@ -2764,7 +2764,7 @@ impl Render for WorkspaceView {
                 div()
                     .absolute()
                     .left(px(112.))
-                    .right(px(112.))
+                    .right(px(if cfg!(windows) { 148. } else { 112. }))
                     .top(px(17.))
                     .flex()
                     .justify_center()
@@ -2800,7 +2800,7 @@ impl Render for WorkspaceView {
             .child(
                 div()
                     .absolute()
-                    .right(px(8.))
+                    .right(px(if cfg!(windows) { 40. } else { 8. }))
                     .top(px(8.))
                     .child(actions)
                     .with_spring(

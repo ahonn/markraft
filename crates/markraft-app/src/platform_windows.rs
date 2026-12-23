@@ -3,17 +3,23 @@
 use crate::locale::Message;
 use global_hotkey::{GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState, hotkey::HotKey};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+use std::collections::HashMap;
 use std::str::FromStr;
+use std::sync::{Mutex, OnceLock};
 use tray_icon::{
     Icon, TrayIcon, TrayIconBuilder,
     menu::{Menu, MenuId, MenuItem, PredefinedMenuItem},
 };
-use windows_sys::Win32::Foundation::{HWND, RECT};
+use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
+use windows_sys::Win32::UI::HiDpi::{GetDpiForWindow, GetSystemMetricsForDpi};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    GWL_EXSTYLE, GetForegroundWindow, GetWindowLongPtrW, GetWindowRect, HWND_NOTOPMOST,
-    HWND_TOPMOST, IsIconic, IsWindowVisible, SW_HIDE, SW_RESTORE, SW_SHOW, SWP_FRAMECHANGED,
-    SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetForegroundWindow, SetWindowLongPtrW, SetWindowPos,
-    ShowWindow, WS_EX_APPWINDOW, WS_EX_TOOLWINDOW,
+    CallWindowProcW, GWL_EXSTYLE, GWL_STYLE, GWLP_WNDPROC, GetForegroundWindow, GetWindowLongPtrW,
+    GetWindowRect, HTBOTTOM, HTBOTTOMLEFT, HTBOTTOMRIGHT, HTCLIENT, HTLEFT, HTRIGHT, HTTOP,
+    HTTOPLEFT, HTTOPRIGHT, HWND_NOTOPMOST, HWND_TOPMOST, IsIconic, IsWindowVisible, IsZoomed,
+    NCCALCSIZE_PARAMS, SM_CXPADDEDBORDER, SM_CXSIZEFRAME, SM_CYSIZEFRAME, SW_HIDE, SW_RESTORE,
+    SW_SHOW, SWP_FRAMECHANGED, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetForegroundWindow,
+    SetWindowLongPtrW, SetWindowPos, ShowWindow, WM_NCCALCSIZE, WM_NCDESTROY, WM_NCHITTEST,
+    WNDPROC, WS_EX_APPWINDOW, WS_EX_TOOLWINDOW, WS_THICKFRAME,
 };
 
 pub use markraft_workspace::standalone::platform::{PlatformEvent, Shortcut};
@@ -244,6 +250,7 @@ impl Platform {
 
     pub fn configure_window(&mut self, window: &mut gpui::Window) -> Result<(), Message> {
         let hwnd = hwnd(window)?;
+        fill_window_frame(hwnd)?;
         unsafe {
             // A floating note lives in the tray, the way the Mac app stays out of
             // the Dock. The caption is already hidden by the transparent titlebar.
@@ -368,6 +375,126 @@ impl Platform {
     pub fn return_to_previous_app(&self) {}
 
     pub fn remember_frontmost_app(&mut self) {}
+}
+
+/// GPUI hides the caption but leaves the resize frame outside the client area.
+/// That frame is unpainted, so the note shows a transparent gutter. Expanding
+/// the client area lets the note paint to the window edge; the hit test below
+/// keeps the edges resizable.
+fn fill_window_frame(hwnd: HWND) -> Result<(), Message> {
+    let procs = original_procs();
+    let key = hwnd as isize;
+    {
+        let installed = procs.lock().unwrap_or_else(|error| error.into_inner());
+        if installed.contains_key(&key) {
+            return Ok(());
+        }
+    }
+    let previous =
+        unsafe { SetWindowLongPtrW(hwnd, GWLP_WNDPROC, frame_proc as *const () as isize) };
+    if previous == 0 {
+        log::warn!("the note window procedure could not be replaced");
+        return Err(Message::new("error.native-window-control"));
+    }
+    procs
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .insert(key, previous);
+    Ok(())
+}
+
+fn original_procs() -> &'static Mutex<HashMap<isize, isize>> {
+    static PROCS: OnceLock<Mutex<HashMap<isize, isize>>> = OnceLock::new();
+    PROCS.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+unsafe extern "system" fn frame_proc(
+    hwnd: HWND,
+    msg: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
+    if msg == WM_NCCALCSIZE && wparam != 0 {
+        let params = unsafe { &mut *(lparam as *mut NCCALCSIZE_PARAMS) };
+        // A maximized window still needs the frame inset, or the client area
+        // extends past the monitor.
+        if unsafe { IsZoomed(hwnd) } != 0 {
+            let dpi = unsafe { GetDpiForWindow(hwnd) };
+            let frame_x = frame_thickness(dpi, SM_CXSIZEFRAME);
+            let frame_y = frame_thickness(dpi, SM_CYSIZEFRAME);
+            params.rgrc[0].left += frame_x;
+            params.rgrc[0].right -= frame_x;
+            params.rgrc[0].top += frame_y;
+            params.rgrc[0].bottom -= frame_y;
+        }
+        return 0;
+    }
+
+    let result = unsafe { call_original(hwnd, msg, wparam, lparam) };
+    if msg == WM_NCHITTEST && result == HTCLIENT as LRESULT {
+        if let Some(hit) = unsafe { resize_hit(hwnd, lparam) } {
+            return hit;
+        }
+    }
+    if msg == WM_NCDESTROY {
+        original_procs()
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .remove(&(hwnd as isize));
+    }
+    result
+}
+
+unsafe fn call_original(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+    let previous = original_procs()
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .get(&(hwnd as isize))
+        .copied()
+        .unwrap_or(0);
+    let proc: WNDPROC = unsafe { std::mem::transmute(previous) };
+    unsafe { CallWindowProcW(proc, hwnd, msg, wparam, lparam) }
+}
+
+fn frame_thickness(dpi: u32, metric: i32) -> i32 {
+    unsafe { GetSystemMetricsForDpi(metric, dpi) + GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi) }
+}
+
+unsafe fn resize_hit(hwnd: HWND, lparam: LPARAM) -> Option<LRESULT> {
+    let style = unsafe { GetWindowLongPtrW(hwnd, GWL_STYLE) } as u32;
+    if style & WS_THICKFRAME == 0 || unsafe { IsZoomed(hwnd) } != 0 {
+        return None;
+    }
+    let mut rect = RECT {
+        left: 0,
+        top: 0,
+        right: 0,
+        bottom: 0,
+    };
+    if unsafe { GetWindowRect(hwnd, &mut rect) } == 0 {
+        return None;
+    }
+    let dpi = unsafe { GetDpiForWindow(hwnd) };
+    let frame_x = frame_thickness(dpi, SM_CXSIZEFRAME);
+    let frame_y = frame_thickness(dpi, SM_CYSIZEFRAME);
+    let x = (lparam as u32 & 0xffff) as i16 as i32;
+    let y = ((lparam as u32 >> 16) & 0xffff) as i16 as i32;
+    let left = x < rect.left + frame_x;
+    let right = x >= rect.right - frame_x;
+    let top = y < rect.top + frame_y;
+    let bottom = y >= rect.bottom - frame_y;
+    let hit = match (left, right, top, bottom) {
+        (true, _, true, _) => HTTOPLEFT,
+        (_, true, true, _) => HTTOPRIGHT,
+        (true, _, _, true) => HTBOTTOMLEFT,
+        (_, true, _, true) => HTBOTTOMRIGHT,
+        (true, _, _, _) => HTLEFT,
+        (_, true, _, _) => HTRIGHT,
+        (_, _, true, _) => HTTOP,
+        (_, _, _, true) => HTBOTTOM,
+        _ => return None,
+    };
+    Some(hit as LRESULT)
 }
 
 fn hwnd(window: &gpui::Window) -> Result<HWND, Message> {
