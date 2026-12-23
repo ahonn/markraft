@@ -2578,17 +2578,20 @@ impl Render for WorkspaceView {
             .track_focus(self.ring.panel())
             // The pointer can leave the title band while the window follows it.
             .when(cfg!(windows), |root| {
-                root.on_mouse_move(cx.listener(|this, _, _, _| {
+                root.on_mouse_move(cx.listener(|this, _, _, cx| {
                     if this.title_drag {
+                        cx.stop_propagation();
                         crate::platform::continue_window_drag();
                     }
                 }))
                 .on_mouse_up(
                     MouseButton::Left,
-                    cx.listener(|this, _, _, _| {
+                    cx.listener(|this, _, _, cx| {
                         if this.title_drag {
                             this.title_drag = false;
                             crate::platform::end_window_drag();
+                            this.editor()
+                                .update(cx, |editor, _| editor.set_pointer_suppressed(false));
                         }
                     }),
                 )
@@ -2812,25 +2815,36 @@ impl Render for WorkspaceView {
                 toolbar
                     .on_mouse_down(
                         MouseButton::Left,
-                        cx.listener(|this, event: &MouseDownEvent, window, _| {
+                        cx.listener(|this, event: &MouseDownEvent, window, cx| {
                             // The outer edge resizes the window. A press there
                             // must not start the title-band move.
                             if on_resize_edge(window, event.position) {
                                 return;
                             }
+                            // The note sits under the title band. Without this,
+                            // the same press starts a text selection.
+                            cx.stop_propagation();
                             this.title_drag = true;
+                            this.editor()
+                                .update(cx, |editor, _| editor.set_pointer_suppressed(true));
                             crate::platform::begin_window_drag(window);
                         }),
                     )
                     .on_mouse_up(
                         MouseButton::Left,
-                        cx.listener(|this, _, _, _| {
+                        cx.listener(|this, _, _, cx| {
+                            if this.title_drag {
+                                cx.stop_propagation();
+                                this.editor()
+                                    .update(cx, |editor, _| editor.set_pointer_suppressed(false));
+                            }
                             this.title_drag = false;
                             crate::platform::end_window_drag();
                         }),
                     )
-                    .on_mouse_move(cx.listener(|this, _, _, _| {
+                    .on_mouse_move(cx.listener(|this, _, _, cx| {
                         if this.title_drag {
+                            cx.stop_propagation();
                             crate::platform::continue_window_drag();
                         }
                     }))

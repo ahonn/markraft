@@ -717,6 +717,9 @@ pub struct EditorView {
     /// The caret's own view state: break side, kept column, pending reveal.
     pub(crate) caret: caret::CaretView,
     selecting: bool,
+    /// A host window drag is in progress. Pointer presses and moves must not
+    /// start or extend a text selection.
+    pointer_suppressed: bool,
     pointer_word_gesture: Option<PointerWordGesture>,
     /// The selection a word gesture made, while it is still the selection.
     /// Smart deletion and smart copy apply to a word picked as one, not to a
@@ -838,6 +841,7 @@ impl EditorView {
             unmeasured: std::cell::Cell::new(false),
             caret: caret::CaretView::default(),
             selecting: false,
+            pointer_suppressed: false,
             pointer_word_gesture: None,
             word_selection: None,
             published_revision: 0,
@@ -1560,6 +1564,14 @@ impl EditorView {
     /// The style rows are shaped and drawn with.
     pub fn style(&self) -> &crate::style::EditorStyle {
         self.shaping.style()
+    }
+
+    /// Ignore pointer selection while the host is dragging the window.
+    pub fn set_pointer_suppressed(&mut self, suppressed: bool) {
+        self.pointer_suppressed = suppressed;
+        if suppressed {
+            self.selecting = false;
+        }
     }
     /// Everything shaping reads besides the document, the projection and the
     /// width, and the rows it last produced from them.
@@ -2764,6 +2776,9 @@ impl EditorView {
     }
 
     fn mouse_down(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if self.pointer_suppressed {
+            return;
+        }
         let previous_word_gesture = self.pointer_word_gesture.take();
         if event.modifiers.control {
             self.context_mouse_down(event, window, cx);
@@ -2945,6 +2960,10 @@ impl EditorView {
     }
 
     fn mouse_move(&mut self, event: &MouseMoveEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if self.pointer_suppressed {
+            self.selecting = false;
+            return;
+        }
         if self.selecting {
             self.select_point(event.position, true, cx);
         }
