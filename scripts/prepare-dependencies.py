@@ -64,7 +64,9 @@ def extract_archive(archive, destination):
 
 
 def prepare(root):
-    patch = (root / "patches" / f"{CRATE}-{VERSION}.patch").read_bytes()
+    # A Windows checkout can turn the patch into CRLF. Git apply then misses the
+    # LF source extracted from the crate archive.
+    patch = (root / "patches" / f"{CRATE}-{VERSION}.patch").read_bytes().replace(b"\r\n", b"\n")
     patch_hash = hashlib.sha256(patch).hexdigest()
     directory = root / ".build" / "dependencies"
     directory.mkdir(parents=True, exist_ok=True)
