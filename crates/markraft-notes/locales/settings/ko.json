@@ -1,6 +1,7 @@
 {
   "_version": 1,
   "settings": {
+    "close": "닫기",
     "appearance": "화면 모드",
     "auto": "자동",
     "light": "라이트",

@@ -1,6 +1,7 @@
 {
   "_version": 1,
   "settings": {
+    "close": "閉じる",
     "appearance": "外観",
     "auto": "自動",
     "light": "ライト",

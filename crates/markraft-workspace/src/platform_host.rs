@@ -185,6 +185,121 @@ pub(crate) fn native_hwnd(window: &gpui::Window) -> Option<windows_sys::Win32::F
 }
 
 #[cfg(windows)]
+struct WindowDrag {
+    hwnd: windows_sys::Win32::Foundation::HWND,
+    start_x: i32,
+    start_y: i32,
+    left: i32,
+    top: i32,
+}
+
+#[cfg(windows)]
+thread_local! {
+    static WINDOW_DRAG: std::cell::RefCell<Option<WindowDrag>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Remember where a title-band press started. The window moves only after the
+/// pointer travels a few pixels, so a click on the title can still rename.
+pub(crate) fn begin_window_drag(window: &gpui::Window) {
+    #[cfg(windows)]
+    {
+        let Some(hwnd) = native_hwnd(window) else {
+            return;
+        };
+        unsafe {
+            use windows_sys::Win32::Foundation::{POINT, RECT};
+            use windows_sys::Win32::UI::Input::KeyboardAndMouse::SetCapture;
+            use windows_sys::Win32::UI::WindowsAndMessaging::{GetCursorPos, GetWindowRect};
+            let mut cursor = POINT { x: 0, y: 0 };
+            let mut frame = RECT {
+                left: 0,
+                top: 0,
+                right: 0,
+                bottom: 0,
+            };
+            if GetCursorPos(&mut cursor) == 0 || GetWindowRect(hwnd, &mut frame) == 0 {
+                return;
+            }
+            SetCapture(hwnd);
+            WINDOW_DRAG.with(|drag| {
+                *drag.borrow_mut() = Some(WindowDrag {
+                    hwnd,
+                    start_x: cursor.x,
+                    start_y: cursor.y,
+                    left: frame.left,
+                    top: frame.top,
+                });
+            });
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = window;
+    }
+}
+
+/// Follow the pointer while a title-band drag is in progress.
+pub(crate) fn continue_window_drag() {
+    #[cfg(windows)]
+    {
+        const THRESHOLD: i32 = 4;
+        let next = WINDOW_DRAG.with(|drag| {
+            let slot = drag.borrow();
+            let state = slot.as_ref()?;
+            unsafe {
+                use windows_sys::Win32::Foundation::POINT;
+                use windows_sys::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState;
+                use windows_sys::Win32::UI::WindowsAndMessaging::GetCursorPos;
+                if GetAsyncKeyState(0x01) >= 0 {
+                    return Some(None);
+                }
+                let mut cursor = POINT { x: 0, y: 0 };
+                if GetCursorPos(&mut cursor) == 0 {
+                    return Some(None);
+                }
+                let dx = cursor.x - state.start_x;
+                let dy = cursor.y - state.start_y;
+                if dx.abs() < THRESHOLD && dy.abs() < THRESHOLD {
+                    return None;
+                }
+                Some(Some((state.hwnd, state.left + dx, state.top + dy)))
+            }
+        });
+        match next {
+            Some(None) => end_window_drag(),
+            Some(Some((hwnd, left, top))) => unsafe {
+                use windows_sys::Win32::UI::WindowsAndMessaging::{
+                    SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, SetWindowPos,
+                };
+                SetWindowPos(
+                    hwnd,
+                    std::ptr::null_mut(),
+                    left,
+                    top,
+                    0,
+                    0,
+                    SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+                );
+            },
+            None => {}
+        }
+    }
+}
+
+/// End a title-band drag and release the pointer.
+pub(crate) fn end_window_drag() {
+    #[cfg(windows)]
+    {
+        let active = WINDOW_DRAG.with(|drag| drag.borrow_mut().take().is_some());
+        if active {
+            unsafe {
+                windows_sys::Win32::UI::Input::KeyboardAndMouse::ReleaseCapture();
+            }
+        }
+    }
+}
+
+#[cfg(windows)]
 fn native_window_error() -> Message {
     Message::new(NO_NATIVE_WINDOW)
 }

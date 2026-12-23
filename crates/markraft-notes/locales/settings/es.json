@@ -1,6 +1,7 @@
 {
   "_version": 1,
   "settings": {
+    "close": "Cerrar",
     "appearance": "Aspecto",
     "auto": "Automático",
     "light": "Claro",

@@ -1,4 +1,7 @@
 #![cfg_attr(coverage_nightly, feature(coverage_attribute))]
+// A release build is a window and a tray icon. The console stays on debug builds
+// so a failed launch still prints.
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 use markraft_notes::internals::{fs, storage, vault};
 use markraft_notes::locale;
 use markraft_workspace::standalone::app;
@@ -190,19 +193,15 @@ fn main() {
         }
         cx.open_window(
             WindowOptions {
-                kind: if cfg!(windows) {
-                    WindowKind::Normal
-                } else {
-                    WindowKind::Floating
-                },
+                kind: WindowKind::Floating,
                 show: !at_login,
                 focus: !at_login,
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 window_min_size: Some(gpui::size(px(360.), px(220.))),
-                is_minimizable: cfg!(windows),
+                is_minimizable: false,
                 titlebar: Some(TitlebarOptions {
                     title: Some("Markraft".into()),
-                    appears_transparent: !cfg!(windows),
+                    appears_transparent: true,
                     traffic_light_position: if cfg!(windows) {
                         None
                     } else {

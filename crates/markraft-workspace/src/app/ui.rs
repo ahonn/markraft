@@ -2504,6 +2504,23 @@ impl Render for WorkspaceView {
         let root = div()
             .key_context("WorkspaceView")
             .track_focus(self.ring.panel())
+            // The pointer can leave the title band while the window follows it.
+            .when(cfg!(windows), |root| {
+                root.on_mouse_move(cx.listener(|this, _, _, _| {
+                    if this.title_drag {
+                        crate::platform::continue_window_drag();
+                    }
+                }))
+                .on_mouse_up(
+                    MouseButton::Left,
+                    cx.listener(|this, _, _, _| {
+                        if this.title_drag {
+                            this.title_drag = false;
+                            crate::platform::end_window_drag();
+                        }
+                    }),
+                )
+            })
             .capture_action(cx.listener(|this, _: &markraft_gpui::Up, w, cx| {
                 if this.panel_key("up", w, cx) {
                     cx.stop_propagation();
@@ -2704,6 +2721,45 @@ impl Render for WorkspaceView {
             .left_0()
             .right_0()
             .h(TOOLBAR_HEIGHT)
+            // Windows hides the caption, and GPUI does not implement
+            // start_window_move there, so the title band moves the window itself.
+            // Buttons stop the press, and a click that never travels still renames.
+            .when(cfg!(windows), |toolbar| {
+                toolbar
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|this, _, window, _| {
+                            this.title_drag = true;
+                            crate::platform::begin_window_drag(window);
+                        }),
+                    )
+                    .on_mouse_up(
+                        MouseButton::Left,
+                        cx.listener(|this, _, _, _| {
+                            this.title_drag = false;
+                            crate::platform::end_window_drag();
+                        }),
+                    )
+                    .on_mouse_move(cx.listener(|this, _, _, _| {
+                        if this.title_drag {
+                            crate::platform::continue_window_drag();
+                        }
+                    }))
+            })
+            .when(cfg!(windows) && !self.embedded, |toolbar| {
+                toolbar.child(
+                    div().absolute().left(px(12.)).top(px(12.)).child(
+                        self.icon_button(
+                            "hide-note",
+                            self.i18n.text("command.hide-window"),
+                            Icon::Close,
+                            Intent::Hide,
+                            cx,
+                        )
+                        .size(px(28.)),
+                    ),
+                )
+            })
             .child(
                 div()
                     .absolute()

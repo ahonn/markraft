@@ -221,7 +221,16 @@ impl WorkspaceView {
         cx.defer(move |cx| present(link, near, display, cx));
     }
 
-    pub(in crate::app) fn open_settings(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
+    pub(in crate::app) fn open_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.settings_open = true;
+        // A note kept above other windows would cover Settings on Windows, where
+        // the note is a topmost window and Settings is an ordinary one.
+        if cfg!(windows)
+            && self.preferences.always_on_top
+            && let Some(platform) = &self.platform
+        {
+            let _ = platform.set_always_on_top(window, false);
+        }
         cx.emit(crate::host::WorkspaceEvent::OpenSettings);
     }
 
@@ -395,6 +404,12 @@ impl WorkspaceView {
     /// foreground goes back to the app that had it if the note is not on screen.
     fn settings_closed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.settings_errors = SettingsErrors::default();
+        self.settings_open = false;
+        if cfg!(windows)
+            && let Some(platform) = &self.platform
+        {
+            let _ = platform.set_always_on_top(window, self.preferences.always_on_top);
+        }
         if let Some(platform) = &mut self.platform {
             if let Err(error) = platform.resume_shortcuts() {
                 self.feedback.set_platform_error(Some(error));
@@ -941,6 +956,7 @@ impl SettingsView {
     fn header(&self, i18n: &I18n, p: Palette, cx: &mut Context<Self>) -> impl IntoElement {
         div()
             .id("settings-header")
+            .relative()
             .flex()
             .flex_col()
             .items_center()
@@ -956,14 +972,28 @@ impl SettingsView {
             })
             .on_mouse_down(
                 MouseButton::Left,
-                cx.listener(|view, _, _, _| view.moving = true),
+                cx.listener(|view, _, window, _| {
+                    view.moving = true;
+                    if cfg!(windows) {
+                        crate::platform::begin_window_drag(window);
+                    }
+                }),
             )
             .on_mouse_up(
                 MouseButton::Left,
-                cx.listener(|view, _, _, _| view.moving = false),
+                cx.listener(|view, _, _, _| {
+                    view.moving = false;
+                    if cfg!(windows) {
+                        crate::platform::end_window_drag();
+                    }
+                }),
             )
             .on_mouse_move(cx.listener(|view, _, window, _| {
-                if std::mem::take(&mut view.moving) {
+                if cfg!(windows) {
+                    if view.moving {
+                        crate::platform::continue_window_drag();
+                    }
+                } else if std::mem::take(&mut view.moving) {
                     window.start_window_move();
                 }
             }))
@@ -978,6 +1008,30 @@ impl SettingsView {
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(self.page.title(i18n)),
             )
+            // Windows hides the caption, so Settings needs its own close control.
+            .when(cfg!(windows), |header| {
+                header.child(
+                    div()
+                        .id("settings-close")
+                        .absolute()
+                        .left(px(8.))
+                        .top(px(3.))
+                        .size(px(24.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded(px(6.))
+                        .cursor_pointer()
+                        .hover(|s| s.bg(p.hover))
+                        .aria_label(i18n.text("settings.close"))
+                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                        .on_click(cx.listener(|view, _, window, cx| {
+                            cx.stop_propagation();
+                            view.close(&CloseSettings, window, cx);
+                        }))
+                        .child(sized_icon(Icon::Close, p.text, 12.)),
+                )
+            })
             .child(self.toolbar(i18n, p, cx))
     }
 
@@ -2125,6 +2179,22 @@ impl Render for SettingsView {
             .size_full()
             .flex()
             .flex_col()
+            .when(cfg!(windows), |page| {
+                page.on_mouse_move(cx.listener(|view, _, _, _| {
+                    if view.moving {
+                        crate::platform::continue_window_drag();
+                    }
+                }))
+                .on_mouse_up(
+                    MouseButton::Left,
+                    cx.listener(|view, _, _, _| {
+                        if view.moving {
+                            view.moving = false;
+                            crate::platform::end_window_drag();
+                        }
+                    }),
+                )
+            })
             .bg(p.surface)
             .text_color(p.text)
             .font_family(".SystemUIFont")

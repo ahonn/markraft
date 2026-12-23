@@ -186,6 +186,10 @@ pub struct WorkspaceView {
     /// Whether Markraft was the active app at the last poll, so the note hides once
     /// when another app takes over rather than on every poll after.
     app_active: bool,
+    /// A press on the note's title band is waiting to become a window drag.
+    title_drag: bool,
+    /// The Settings window is open, so a topmost note stays behind it.
+    settings_open: bool,
     /// Where the last save's deletions landed in the Trash, so the note that just
     /// went can be revealed where it actually is.
     trashed: Vec<PathBuf>,
@@ -492,6 +496,8 @@ impl WorkspaceView {
             #[cfg(feature = "unstable-standalone")]
             obsidian_daily: None,
             app_active: true,
+            title_drag: false,
+            settings_open: false,
             trashed: Vec::new(),
             links: Default::default(),
             emoji,
