@@ -206,41 +206,59 @@ fn dumpbin() -> Result<PathBuf> {
 }
 
 fn vc_runtime_dir() -> Result<PathBuf> {
-    if let Some(root) = env::var_os("VCToolsRedistDir") {
-        let candidate = PathBuf::from(root).join("x64/Microsoft.VC143.CRT");
-        if candidate.is_dir() {
-            return Ok(candidate);
-        }
-    }
     let mut versions = Vec::new();
-    for root in [
-        env::var_os("ProgramFiles(x86)"),
-        env::var_os("ProgramFiles"),
-    ]
-    .into_iter()
-    .flatten()
-    {
-        let studio = PathBuf::from(root).join("Microsoft Visual Studio/2022");
-        let Ok(editions) = fs::read_dir(&studio) else {
+    if let Some(root) = env::var_os("VCToolsRedistDir") {
+        versions.extend(crt_dirs(&PathBuf::from(root).join("x64")));
+    }
+    for install in visual_studio_installs() {
+        let redist = install.join("VC/Redist/MSVC");
+        let Ok(folders) = fs::read_dir(redist) else {
             continue;
         };
-        for edition in editions.filter_map(|entry| entry.ok()) {
-            let redist = edition.path().join("VC/Redist/MSVC");
-            let Ok(folders) = fs::read_dir(redist) else {
-                continue;
-            };
-            versions.extend(
-                folders
-                    .filter_map(|entry| entry.ok())
-                    .map(|entry| entry.path().join("x64/Microsoft.VC143.CRT"))
-                    .filter(|path| path.is_dir()),
-            );
+        for folder in folders.filter_map(|entry| entry.ok()) {
+            versions.extend(crt_dirs(&folder.path().join("x64")));
         }
     }
     versions.sort();
     versions
         .pop()
         .context("the MSVC redistributable folder was not found")
+}
+
+fn crt_dirs(directory: &Path) -> Vec<PathBuf> {
+    let Ok(entries) = fs::read_dir(directory) else {
+        return Vec::new();
+    };
+    entries
+        .filter_map(|entry| entry.ok())
+        .map(|entry| entry.path())
+        .filter(|path| {
+            path.file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| name.starts_with("Microsoft.VC") && name.ends_with(".CRT"))
+                && path.join("vcruntime140.dll").is_file()
+        })
+        .collect()
+}
+
+fn visual_studio_installs() -> Vec<PathBuf> {
+    let mut installs = Vec::new();
+    let vswhere = PathBuf::from(env::var_os("ProgramFiles(x86)").unwrap_or_default())
+        .join("Microsoft Visual Studio/Installer/vswhere.exe");
+    if vswhere.is_file()
+        && let Ok(output) = Command::new(&vswhere)
+            .args(["-products", "*", "-property", "installationPath"])
+            .output()
+    {
+        installs.extend(
+            String::from_utf8_lossy(&output.stdout)
+                .lines()
+                .map(str::trim)
+                .filter(|line| !line.is_empty())
+                .map(PathBuf::from),
+        );
+    }
+    installs
 }
 
 fn find_sdk_tool(name: &str) -> Result<PathBuf> {
