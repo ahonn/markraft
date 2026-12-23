@@ -114,13 +114,15 @@ impl Instance {
         let mut lock_name = canonical.into_os_string();
         lock_name.push(".instance-lock");
         let lock_path = PathBuf::from(lock_name);
-        let mut lock = OpenOptions::new()
-            .read(true)
-            .write(true)
-            .create(true)
-            .truncate(false)
-            .open(&lock_path)
-            .map_err(|error| crate::fs::describe(file, &error))?;
+        let mut lock = private_file(
+            OpenOptions::new()
+                .read(true)
+                .write(true)
+                .create(true)
+                .truncate(false),
+        )
+        .open(&lock_path)
+        .map_err(|error| crate::fs::describe(file, &error))?;
         let deadline = Instant::now() + Duration::from_secs(2);
         loop {
             match lock.try_lock() {
@@ -233,9 +235,7 @@ impl LaunchChannel {
             .prefix("markraft-")
             .tempdir_in(root)?;
         private_directory(directory.path())?;
-        OpenOptions::new()
-            .write(true)
-            .create_new(true)
+        private_file(OpenOptions::new().write(true).create_new(true))
             .open(directory.path().join("queue.lock"))?;
         let dirty = Arc::new(AtomicBool::new(true));
         let watcher_ready = Arc::new(AtomicBool::new(false));
@@ -334,10 +334,7 @@ impl LaunchChannel {
             None => 0,
         };
         let path = directory.join(format!("{sequence}.request"));
-        let mut file = OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&path)?;
+        let mut file = private_file(OpenOptions::new().write(true).create_new(true)).open(&path)?;
         // Readers hold the same lock, so they never observe an in-progress write.
         // A writer that crashes can leave an incomplete file; decoding rejects it.
         if let Err(error) = file.write_all(message) {
@@ -450,6 +447,15 @@ fn path_from_bytes(bytes: &[u8]) -> PathBuf {
     {
         PathBuf::from(String::from_utf8_lossy(bytes).into_owned())
     }
+}
+
+fn private_file(options: &mut OpenOptions) -> &mut OpenOptions {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    options
 }
 
 fn private_directory(path: &Path) -> io::Result<()> {
