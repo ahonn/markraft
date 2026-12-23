@@ -143,6 +143,9 @@ impl NativeWindow {
         #[cfg(windows)]
         unsafe {
             use windows_sys::Win32::Foundation::RECT;
+            use windows_sys::Win32::Graphics::Gdi::{
+                GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow,
+            };
             use windows_sys::Win32::UI::WindowsAndMessaging::{
                 GetWindowRect, SWP_NOACTIVATE, SWP_NOZORDER, SetWindowPos,
             };
@@ -156,12 +159,41 @@ impl NativeWindow {
                 return;
             }
             let width = frame.right - frame.left;
-            let next = height.round().max(1.) as i32;
+            let mut next = height.round().max(1.) as i32;
+            let mut top = frame.top;
+            let monitor = MonitorFromWindow(self.hwnd, MONITOR_DEFAULTTONEAREST);
+            let mut info = MONITORINFO {
+                cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+                rcMonitor: RECT {
+                    left: 0,
+                    top: 0,
+                    right: 0,
+                    bottom: 0,
+                },
+                rcWork: RECT {
+                    left: 0,
+                    top: 0,
+                    right: 0,
+                    bottom: 0,
+                },
+                dwFlags: 0,
+            };
+            // Keep the settings window inside the work area, above the taskbar.
+            if !monitor.is_null() && GetMonitorInfoW(monitor, &mut info) != 0 {
+                let work_height = (info.rcWork.bottom - info.rcWork.top).max(1);
+                next = next.min(work_height);
+                if top < info.rcWork.top {
+                    top = info.rcWork.top;
+                }
+                if top + next > info.rcWork.bottom {
+                    top = info.rcWork.bottom - next;
+                }
+            }
             SetWindowPos(
                 self.hwnd,
                 std::ptr::null_mut(),
                 frame.left,
-                frame.top,
+                top,
                 width,
                 next,
                 SWP_NOACTIVATE | SWP_NOZORDER,

@@ -460,6 +460,10 @@ fn frame_thickness(dpi: u32, metric: i32) -> i32 {
     unsafe { GetSystemMetricsForDpi(metric, dpi) + GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi) }
 }
 
+fn resize_margin(dpi: u32) -> i32 {
+    ((12 * dpi as i32) + 48) / 96
+}
+
 unsafe fn resize_hit(hwnd: HWND, lparam: LPARAM) -> Option<LRESULT> {
     let style = unsafe { GetWindowLongPtrW(hwnd, GWL_STYLE) } as u32;
     if style & WS_THICKFRAME == 0 || unsafe { IsZoomed(hwnd) } != 0 {
@@ -475,8 +479,10 @@ unsafe fn resize_hit(hwnd: HWND, lparam: LPARAM) -> Option<LRESULT> {
         return None;
     }
     let dpi = unsafe { GetDpiForWindow(hwnd) };
-    let frame_x = frame_thickness(dpi, SM_CXSIZEFRAME);
-    let frame_y = frame_thickness(dpi, SM_CYSIZEFRAME);
+    // A frameless note has no visible border, so the grab band is a little
+    // wider than the system resize frame.
+    let frame_x = frame_thickness(dpi, SM_CXSIZEFRAME).max(resize_margin(dpi));
+    let frame_y = frame_thickness(dpi, SM_CYSIZEFRAME).max(resize_margin(dpi));
     let x = (lparam as u32 & 0xffff) as i16 as i32;
     let y = ((lparam as u32 >> 16) & 0xffff) as i16 as i32;
     let left = x < rect.left + frame_x;

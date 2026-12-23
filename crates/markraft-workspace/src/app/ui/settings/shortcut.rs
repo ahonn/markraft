@@ -34,7 +34,11 @@ pub(super) fn record(keystroke: &Keystroke) -> Recorded {
     };
     // Shift alone would take a capital letter from every app on this Mac.
     if !(held.control || held.alt || held.platform) {
-        return Recorded::Refused("settings.shortcut-needs-modifier");
+        return Recorded::Refused(if cfg!(windows) {
+            "settings.shortcut-needs-modifier-windows"
+        } else {
+            "settings.shortcut-needs-modifier"
+        });
     }
     let mut parts = Vec::new();
     for (on, name) in [
@@ -134,10 +138,34 @@ pub(super) fn glyphs(shortcut: &str) -> Vec<String> {
         .filter(|part| !part.is_empty())
         .map(|part| {
             match part.to_ascii_uppercase().as_str() {
-                "CTRL" | "CONTROL" => "⌃",
-                "ALT" | "OPTION" => "⌥",
-                "SHIFT" => "⇧",
-                "CMD" | "COMMAND" | "SUPER" | "CMDORCTRL" | "COMMANDORCONTROL" => "⌘",
+                "CTRL" | "CONTROL" => {
+                    if cfg!(windows) {
+                        "Ctrl"
+                    } else {
+                        "⌃"
+                    }
+                }
+                "ALT" | "OPTION" => {
+                    if cfg!(windows) {
+                        "Alt"
+                    } else {
+                        "⌥"
+                    }
+                }
+                "SHIFT" => {
+                    if cfg!(windows) {
+                        "Shift"
+                    } else {
+                        "⇧"
+                    }
+                }
+                "CMD" | "COMMAND" | "SUPER" | "CMDORCTRL" | "COMMANDORCONTROL" => {
+                    if cfg!(windows) {
+                        "Win"
+                    } else {
+                        "⌘"
+                    }
+                }
                 "UP" | "ARROWUP" => "↑",
                 "DOWN" | "ARROWDOWN" => "↓",
                 "LEFT" | "ARROWLEFT" => "←",
@@ -287,11 +315,19 @@ mod tests {
 
     #[::core::prelude::v1::test]
     fn a_stored_shortcut_reads_as_glyphs() {
-        assert_eq!(glyphs("Alt+N"), ["⌥", "N"]);
-        assert_eq!(glyphs("Ctrl+Shift+Space"), ["⌃", "⇧", "Space"]);
-        assert_eq!(glyphs("alt+n"), ["⌥", "N"]);
-        assert_eq!(glyphs("CmdOrCtrl+KeyK"), ["⌘", "K"]);
-        assert_eq!(glyphs("Alt+Shift+Slash"), ["⌥", "⇧", "/"]);
+        if cfg!(windows) {
+            assert_eq!(glyphs("Alt+N"), ["Alt", "N"]);
+            assert_eq!(glyphs("Ctrl+Shift+Space"), ["Ctrl", "Shift", "Space"]);
+            assert_eq!(glyphs("alt+n"), ["Alt", "N"]);
+            assert_eq!(glyphs("CmdOrCtrl+KeyK"), ["Win", "K"]);
+            assert_eq!(glyphs("Alt+Shift+Slash"), ["Alt", "Shift", "/"]);
+        } else {
+            assert_eq!(glyphs("Alt+N"), ["⌥", "N"]);
+            assert_eq!(glyphs("Ctrl+Shift+Space"), ["⌃", "⇧", "Space"]);
+            assert_eq!(glyphs("alt+n"), ["⌥", "N"]);
+            assert_eq!(glyphs("CmdOrCtrl+KeyK"), ["⌘", "K"]);
+            assert_eq!(glyphs("Alt+Shift+Slash"), ["⌥", "⇧", "/"]);
+        }
         assert!(glyphs("").is_empty());
     }
 }

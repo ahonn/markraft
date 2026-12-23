@@ -1014,7 +1014,7 @@ impl SettingsView {
                     div()
                         .id("settings-close")
                         .absolute()
-                        .left(px(8.))
+                        .right(px(8.))
                         .top(px(3.))
                         .size(px(24.))
                         .flex()
@@ -1244,7 +1244,11 @@ impl SettingsView {
         vec![
             row(Some(s.i18n.text("settings.startup")), startup, p),
             row(
-                Some(s.i18n.text("settings.menu-bar")),
+                Some(s.i18n.text(if cfg!(windows) {
+                    "settings.tray"
+                } else {
+                    "settings.menu-bar"
+                })),
                 vec![
                     checkbox(
                         "menu-bar-icon",
@@ -1258,7 +1262,11 @@ impl SettingsView {
                     div()
                         .text_size(px(HELP_SIZE))
                         .text_color(p.subtitle)
-                        .child(s.i18n.text("settings.menu-bar-icon-help"))
+                        .child(s.i18n.text(if cfg!(windows) {
+                            "settings.tray-icon-help"
+                        } else {
+                            "settings.menu-bar-icon-help"
+                        }))
                         .into_any_element(),
                 ],
                 p,
