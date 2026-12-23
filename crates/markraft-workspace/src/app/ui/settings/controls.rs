@@ -391,7 +391,14 @@ pub(super) fn chord_face(face: ChordFace, clear: Option<AnyElement>, p: Palette)
     let listening = matches!(face, ChordFace::Recording(_));
     let (text, color) = match face {
         ChordFace::Recording(text) => (text, p.subtitle),
-        ChordFace::Bound(keys) => (keys.concat(), p.text),
+        ChordFace::Bound(keys) => (
+            if cfg!(windows) {
+                keys.join("+")
+            } else {
+                keys.concat()
+            },
+            p.text,
+        ),
         ChordFace::Unbound(text) => (text, p.subtitle),
     };
     div()

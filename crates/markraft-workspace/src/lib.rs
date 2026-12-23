@@ -19,6 +19,11 @@ mod file_access;
 mod host;
 #[cfg_attr(not(feature = "unstable-standalone"), allow(dead_code))]
 mod instance;
+#[cfg(target_os = "macos")]
+#[cfg_attr(not(feature = "unstable-standalone"), allow(dead_code))]
+mod platform;
+#[cfg(not(target_os = "macos"))]
+#[path = "platform_host.rs"]
 #[cfg_attr(not(feature = "unstable-standalone"), allow(dead_code))]
 mod platform;
 mod remote_images;

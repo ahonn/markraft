@@ -107,7 +107,11 @@ impl CompletionList<'_> {
                 inset: false,
             }])
             .text_color(style.text)
-            .font_family(".SystemUIFont")
+            .font_family(if cfg!(windows) {
+                "Segoe UI"
+            } else {
+                ".SystemUIFont"
+            })
             // The popup occludes the editor: a click in it must neither move the caret
             // nor blur the editor, which keeps the menu's key bindings alive.
             .occlude()

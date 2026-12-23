@@ -51,6 +51,12 @@ unsafe impl Encode for NSRect {
     );
 }
 
+/// Windows moves a captionless window from these. The shared UI still names them
+/// on macOS, where AppKit moves the window itself.
+pub(crate) fn begin_window_drag(_window: &gpui::Window) {}
+pub(crate) fn continue_window_drag() {}
+pub(crate) fn end_window_drag() {}
+
 /// The version this copy says it is, and its build when that says something more:
 /// from the bundle, or from the crate when running outside one.
 pub fn app_version() -> (String, Option<String>) {

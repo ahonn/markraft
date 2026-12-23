@@ -186,6 +186,10 @@ pub struct WorkspaceView {
     /// Whether Markraft was the active app at the last poll, so the note hides once
     /// when another app takes over rather than on every poll after.
     app_active: bool,
+    /// A press on the note's title band is waiting to become a window drag.
+    title_drag: bool,
+    /// The Settings window is open, so a topmost note stays behind it.
+    settings_open: bool,
     /// Where the last save's deletions landed in the Trash, so the note that just
     /// went can be revealed where it actually is.
     trashed: Vec<PathBuf>,
@@ -492,6 +496,8 @@ impl WorkspaceView {
             #[cfg(feature = "unstable-standalone")]
             obsidian_daily: None,
             app_active: true,
+            title_drag: false,
+            settings_open: false,
             trashed: Vec::new(),
             links: Default::default(),
             emoji,
@@ -3227,17 +3233,49 @@ pub fn bind_app_keys(cx: &mut App) {
         // phase and only keeps them while a panel or popover is open.
         KeyBinding::new("tab", markraft_gpui::Indent, Some("WorkspaceView")),
         KeyBinding::new("shift-tab", markraft_gpui::Outdent, Some("WorkspaceView")),
-        KeyBinding::new("cmd-s", Save, Some("WorkspaceView")),
-        KeyBinding::new("cmd-shift-c", CopyMarkdown, Some("WorkspaceView")),
-        KeyBinding::new("cmd-q", Quit, Some("WorkspaceView")),
+        KeyBinding::new(
+            markraft_gpui::shortcut_key("cmd-s"),
+            Save,
+            Some("WorkspaceView"),
+        ),
+        KeyBinding::new(
+            markraft_gpui::shortcut_key("cmd-shift-c"),
+            CopyMarkdown,
+            Some("WorkspaceView"),
+        ),
+        KeyBinding::new(
+            markraft_gpui::shortcut_key("cmd-q"),
+            Quit,
+            Some("WorkspaceView"),
+        ),
         KeyBinding::new("escape", Hide, Some("WorkspaceView")),
         // ⌘W runs Hide Window, skipping Escape's dismiss cascade,
         // so vim users have a key besides `:q`.
-        KeyBinding::new("cmd-w", HideWindow, Some("WorkspaceView")),
-        KeyBinding::new("cmd-n", NewNote, Some("WorkspaceView")),
-        KeyBinding::new("cmd-d", DuplicateNote, Some("WorkspaceView")),
-        KeyBinding::new("cmd-p", Browse, Some("WorkspaceView")),
-        KeyBinding::new("cmd-k", Actions, Some("WorkspaceView")),
+        KeyBinding::new(
+            markraft_gpui::shortcut_key("cmd-w"),
+            HideWindow,
+            Some("WorkspaceView"),
+        ),
+        KeyBinding::new(
+            markraft_gpui::shortcut_key("cmd-n"),
+            NewNote,
+            Some("WorkspaceView"),
+        ),
+        KeyBinding::new(
+            markraft_gpui::shortcut_key("cmd-d"),
+            DuplicateNote,
+            Some("WorkspaceView"),
+        ),
+        KeyBinding::new(
+            markraft_gpui::shortcut_key("cmd-p"),
+            Browse,
+            Some("WorkspaceView"),
+        ),
+        KeyBinding::new(
+            markraft_gpui::shortcut_key("cmd-k"),
+            Actions,
+            Some("WorkspaceView"),
+        ),
         // Only where vim reads keys as commands and has nothing half-typed, so `:` is
         // still text in Insert mode and `d:` is no command line.
         KeyBinding::new(
@@ -3245,14 +3283,46 @@ pub fn bind_app_keys(cx: &mut App) {
             ExCommand,
             Some("Markraft && vim_mode == normal && !vim_pending"),
         ),
-        KeyBinding::new("cmd-,", Settings, Some("WorkspaceView")),
-        KeyBinding::new("cmd-l", Link, Some("WorkspaceView")),
-        KeyBinding::new("cmd-shift-e", Export, Some("WorkspaceView")),
-        KeyBinding::new("cmd-o", OpenMarkdown, Some("WorkspaceView")),
-        KeyBinding::new("cmd-[", PreviousNote, Some("WorkspaceView")),
-        KeyBinding::new("cmd-]", NextNote, Some("WorkspaceView")),
-        KeyBinding::new("cmd-f", Find, Some("WorkspaceView")),
-        KeyBinding::new("alt-cmd-f", FindAndReplace, Some("WorkspaceView")),
+        KeyBinding::new(
+            markraft_gpui::shortcut_key("cmd-,"),
+            Settings,
+            Some("WorkspaceView"),
+        ),
+        KeyBinding::new(
+            markraft_gpui::shortcut_key("cmd-l"),
+            Link,
+            Some("WorkspaceView"),
+        ),
+        KeyBinding::new(
+            markraft_gpui::shortcut_key("cmd-shift-e"),
+            Export,
+            Some("WorkspaceView"),
+        ),
+        KeyBinding::new(
+            markraft_gpui::shortcut_key("cmd-o"),
+            OpenMarkdown,
+            Some("WorkspaceView"),
+        ),
+        KeyBinding::new(
+            markraft_gpui::shortcut_key("cmd-["),
+            PreviousNote,
+            Some("WorkspaceView"),
+        ),
+        KeyBinding::new(
+            markraft_gpui::shortcut_key("cmd-]"),
+            NextNote,
+            Some("WorkspaceView"),
+        ),
+        KeyBinding::new(
+            markraft_gpui::shortcut_key("cmd-f"),
+            Find,
+            Some("WorkspaceView"),
+        ),
+        KeyBinding::new(
+            markraft_gpui::shortcut_key("alt-cmd-f"),
+            FindAndReplace,
+            Some("WorkspaceView"),
+        ),
         KeyBinding::new(
             "/",
             VimFind,
@@ -3268,15 +3338,43 @@ pub fn bind_app_keys(cx: &mut App) {
             VimFindPrevious,
             Some("Markraft && vim_mode == normal && !vim_pending"),
         ),
-        KeyBinding::new("cmd-g", FindNext, Some("WorkspaceView")),
-        KeyBinding::new("cmd-shift-g", FindPrevious, Some("WorkspaceView")),
-        KeyBinding::new("cmd-=", IncreaseTextSize, Some("WorkspaceView")),
-        KeyBinding::new("cmd-shift-=", IncreaseTextSize, Some("WorkspaceView")),
-        KeyBinding::new("cmd--", DecreaseTextSize, Some("WorkspaceView")),
+        KeyBinding::new(
+            markraft_gpui::shortcut_key("cmd-g"),
+            FindNext,
+            Some("WorkspaceView"),
+        ),
+        KeyBinding::new(
+            markraft_gpui::shortcut_key("cmd-shift-g"),
+            FindPrevious,
+            Some("WorkspaceView"),
+        ),
+        KeyBinding::new(
+            markraft_gpui::shortcut_key("cmd-="),
+            IncreaseTextSize,
+            Some("WorkspaceView"),
+        ),
+        KeyBinding::new(
+            markraft_gpui::shortcut_key("cmd-shift-="),
+            IncreaseTextSize,
+            Some("WorkspaceView"),
+        ),
+        KeyBinding::new(
+            markraft_gpui::shortcut_key("cmd--"),
+            DecreaseTextSize,
+            Some("WorkspaceView"),
+        ),
         // ⌘0 makes a paragraph. GPUI folds Shift into a digit on
         // macOS, so ⌘⇧0 arrives as ⌘).
-        KeyBinding::new("cmd-)", ResetTextSize, Some("WorkspaceView")),
-        KeyBinding::new("cmd-shift-0", ResetTextSize, Some("WorkspaceView")),
+        KeyBinding::new(
+            markraft_gpui::shortcut_key("cmd-)"),
+            ResetTextSize,
+            Some("WorkspaceView"),
+        ),
+        KeyBinding::new(
+            markraft_gpui::shortcut_key("cmd-shift-0"),
+            ResetTextSize,
+            Some("WorkspaceView"),
+        ),
     ]);
     ui::settings::bind_keys(cx);
 }

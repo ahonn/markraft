@@ -1,6 +1,7 @@
 {
   "_version": 1,
   "settings": {
+    "close": "Schließen",
     "appearance": "Erscheinungsbild",
     "auto": "Automatisch",
     "light": "Hell",
@@ -13,6 +14,8 @@
     "menu-bar": "Menüleiste",
     "menu-bar-icon": "Symbol anzeigen",
     "menu-bar-icon-help": "Ohne Symbol zeigt das Öffnen von Markraft im Finder oder in Spotlight die Notiz.",
+    "tray": "Infobereich",
+    "tray-icon-help": "Ohne Symbol zeigt das Öffnen von Markraft über das Startmenü oder die Suche die Notiz.",
     "show-and-hide": "Ein- und ausblenden",
     "new-note": "Neue Notiz",
     "note-window": "Notizfenster",
@@ -116,6 +119,7 @@
     "unbound-shortcut": "%{name}, ohne",
     "shortcut-invalid-key": "Diese Taste kann nicht Teil eines globalen Kurzbefehls sein.",
     "shortcut-needs-modifier": "Ein globaler Kurzbefehl braucht ⌃, ⌥ oder ⌘.",
+    "shortcut-needs-modifier-windows": "Ein globaler Kurzbefehl braucht Ctrl, Alt oder Win.",
     "version-build": "Version %{version} (%{build})",
     "version": "Version %{version}",
     "smaller": "Kleiner",

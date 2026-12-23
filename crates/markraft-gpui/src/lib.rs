@@ -225,9 +225,37 @@ fn cell_content(
     markraft_core::Slice::from_fragment(markraft_core::Fragment::from_nodes(nodes))
 }
 
+/// The chord a shortcut is registered under. macOS bindings are written with
+/// `cmd`; Windows uses Ctrl for the same commands. The returned string lives
+/// for the process, because GPUI keeps the binding's key text.
+pub fn shortcut_key(key: &'static str) -> &'static str {
+    #[cfg(windows)]
+    {
+        let mapped = mapped_shortcut(key);
+        if mapped == key {
+            key
+        } else {
+            Box::leak(mapped.into_boxed_str())
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        key
+    }
+}
+
+#[cfg(windows)]
+fn mapped_shortcut(key: &str) -> String {
+    if key.contains("ctrl-cmd-") {
+        key.to_owned()
+    } else {
+        key.replace("cmd-", "ctrl-")
+    }
+}
+
 pub fn bind_keys(cx: &mut App) {
     macro_rules! bind { ($($key:literal => $action:ident),* $(,)?) => {
-        cx.bind_keys([$(KeyBinding::new($key, $action, Some("Markraft"))),*]);
+        cx.bind_keys([$(KeyBinding::new(shortcut_key($key), $action, Some("Markraft"))),*]);
     }; }
     bind! {
         "backspace" => Backspace, "delete" => Delete, "enter" => Enter,
@@ -260,8 +288,24 @@ pub fn bind_keys(cx: &mut App) {
         "escape" => CancelComposition,
         "cmd-backspace" => DeleteToLineStart, "cmd-delete" => DeleteToLineEnd,
     }
+    #[cfg(not(windows))]
     cx.bind_keys(emacs_key_bindings());
     cx.bind_keys(list_key_bindings());
+    #[cfg(windows)]
+    cx.bind_keys([
+        KeyBinding::new("win-.", CharacterPalette, Some("Markraft")),
+        KeyBinding::new("ctrl-shift-7", Ordered, Some("Markraft")),
+        KeyBinding::new("ctrl-shift-8", Bullet, Some("Markraft")),
+        KeyBinding::new("ctrl-shift-9", Task, Some("Markraft")),
+        KeyBinding::new("ctrl-left", WordLeft, Some("Markraft")),
+        KeyBinding::new("ctrl-right", WordRight, Some("Markraft")),
+        KeyBinding::new("ctrl-shift-left", SelectWordLeft, Some("Markraft")),
+        KeyBinding::new("ctrl-shift-right", SelectWordRight, Some("Markraft")),
+        KeyBinding::new("ctrl-backspace", DeleteWordBackward, Some("Markraft")),
+        KeyBinding::new("ctrl-delete", DeleteWordForward, Some("Markraft")),
+        KeyBinding::new("ctrl-home", DocumentStart, Some("Markraft")),
+        KeyBinding::new("ctrl-end", DocumentEnd, Some("Markraft")),
+    ]);
     // Last, so that at the same context depth an extension's bindings win while its
     // identifier is in the editor's key context.
     typeahead::bind_keys(cx);
@@ -270,6 +314,7 @@ pub fn bind_keys(cx: &mut App) {
 /// The Emacs keys every macOS text view takes. Not while an extension reads
 /// keys as commands — a vim Normal mode — where they would edit under its
 /// caret; see [`Extension::key_context`].
+#[cfg(not(windows))]
 fn emacs_key_bindings() -> Vec<KeyBinding> {
     const CONTEXT: Option<&str> = Some("Markraft && !modal");
     vec![
@@ -289,9 +334,9 @@ fn emacs_key_bindings() -> Vec<KeyBinding> {
 // arrive as Cmd+&/*/(. Bind the normalized symbols rather than raw digits.
 fn list_key_bindings() -> [KeyBinding; 3] {
     [
-        KeyBinding::new("cmd-&", Ordered, Some("Markraft")),
-        KeyBinding::new("cmd-*", Bullet, Some("Markraft")),
-        KeyBinding::new("cmd-(", Task, Some("Markraft")),
+        KeyBinding::new(shortcut_key("cmd-&"), Ordered, Some("Markraft")),
+        KeyBinding::new(shortcut_key("cmd-*"), Bullet, Some("Markraft")),
+        KeyBinding::new(shortcut_key("cmd-("), Task, Some("Markraft")),
     ]
 }
 
@@ -672,6 +717,9 @@ pub struct EditorView {
     /// The caret's own view state: break side, kept column, pending reveal.
     pub(crate) caret: caret::CaretView,
     selecting: bool,
+    /// A host window drag is in progress. Pointer presses and moves must not
+    /// start or extend a text selection.
+    pointer_suppressed: bool,
     pointer_word_gesture: Option<PointerWordGesture>,
     /// The selection a word gesture made, while it is still the selection.
     /// Smart deletion and smart copy apply to a word picked as one, not to a
@@ -793,6 +841,7 @@ impl EditorView {
             unmeasured: std::cell::Cell::new(false),
             caret: caret::CaretView::default(),
             selecting: false,
+            pointer_suppressed: false,
             pointer_word_gesture: None,
             word_selection: None,
             published_revision: 0,
@@ -1515,6 +1564,14 @@ impl EditorView {
     /// The style rows are shaped and drawn with.
     pub fn style(&self) -> &crate::style::EditorStyle {
         self.shaping.style()
+    }
+
+    /// Ignore pointer selection while the host is dragging the window.
+    pub fn set_pointer_suppressed(&mut self, suppressed: bool) {
+        self.pointer_suppressed = suppressed;
+        if suppressed {
+            self.selecting = false;
+        }
     }
     /// Everything shaping reads besides the document, the projection and the
     /// width, and the rows it last produced from them.
@@ -2719,6 +2776,9 @@ impl EditorView {
     }
 
     fn mouse_down(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if self.pointer_suppressed {
+            return;
+        }
         let previous_word_gesture = self.pointer_word_gesture.take();
         if event.modifiers.control {
             self.context_mouse_down(event, window, cx);
@@ -2900,6 +2960,10 @@ impl EditorView {
     }
 
     fn mouse_move(&mut self, event: &MouseMoveEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if self.pointer_suppressed {
+            self.selecting = false;
+            return;
+        }
         if self.selecting {
             self.select_point(event.position, true, cx);
         }

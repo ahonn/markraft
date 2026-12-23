@@ -130,6 +130,19 @@ enum Intent {
     Then(Vec<Intent>),
 }
 
+/// The outer band that resizes a frameless Windows note. The title band leaves
+/// presses here alone, so a drag on the edge changes the size.
+/// The call site uses `cfg!`, so this stays compiled on macOS too.
+const RESIZE_MARGIN: Pixels = px(12.);
+
+fn on_resize_edge(window: &Window, position: Point<Pixels>) -> bool {
+    let size = window.bounds().size;
+    position.x < RESIZE_MARGIN
+        || position.y < RESIZE_MARGIN
+        || position.x > size.width - RESIZE_MARGIN
+        || position.y > size.height - RESIZE_MARGIN
+}
+
 /// The shortcut shown beside an intent, wherever it is offered: the ⌘K panel,
 /// the toolbar's menus and the `/` menu all read it here, so a rebinding is
 /// one edit and the three cannot disagree. Empty for an intent without one.
@@ -138,6 +151,62 @@ enum Intent {
 /// bindings live in gpui's own binding table, keyed by action, and are not
 /// exposed per intent.
 fn shortcut_label(intent: &Intent) -> &'static str {
+    shown_shortcut(mac_shortcut_label(intent))
+}
+
+/// Windows writes the same chords with Ctrl, Alt and Shift.
+fn shown_shortcut(label: &'static str) -> &'static str {
+    #[cfg(windows)]
+    {
+        match label {
+            "⌘N" => "Ctrl+N",
+            "⌘D" => "Ctrl+D",
+            "⌘P" => "Ctrl+P",
+            "⌘[" => "Ctrl+[",
+            "⌘]" => "Ctrl+]",
+            "⌘S" => "Ctrl+S",
+            "⌘W" => "Ctrl+W",
+            "⇧⌘C" => "Ctrl+Shift+C",
+            "⇧⌘V" => "Ctrl+Shift+V",
+            "⌥⇧⌘V" => "Ctrl+Alt+Shift+V",
+            "⇧⌘E" => "Ctrl+Shift+E",
+            "⌘O" => "Ctrl+O",
+            "⌘L" => "Ctrl+L",
+            "⌘B" => "Ctrl+B",
+            "⌘I" => "Ctrl+I",
+            "⇧⌘S" => "Ctrl+Shift+S",
+            "⌘E" => "Ctrl+E",
+            "⌘0" => "Ctrl+0",
+            "⌘1" => "Ctrl+1",
+            "⌘2" => "Ctrl+2",
+            "⌘3" => "Ctrl+3",
+            "⌘4" => "Ctrl+4",
+            "⌘5" => "Ctrl+5",
+            "⌘6" => "Ctrl+6",
+            "⇧⌘B" => "Ctrl+Shift+B",
+            "⌥⌘C" => "Ctrl+Alt+C",
+            "⇧⌘7" => "Ctrl+Shift+7",
+            "⇧⌘8" => "Ctrl+Shift+8",
+            "⇧⌘9" => "Ctrl+Shift+9",
+            "⌘↩" => "Ctrl+Enter",
+            "⌥⌘L" => "Ctrl+Alt+L",
+            "⌥⇧⌘C" => "Ctrl+Alt+Shift+C",
+            "⌘Q" => "Ctrl+Q",
+            "⌘Z" => "Ctrl+Z",
+            "⇧⌘Z" => "Ctrl+Shift+Z",
+            "⌘G" => "Ctrl+G",
+            "⇧⌘G" => "Ctrl+Shift+G",
+            "⌘K" => "Ctrl+K",
+            other => other,
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        label
+    }
+}
+
+fn mac_shortcut_label(intent: &Intent) -> &'static str {
     match intent {
         Intent::New => "⌘N",
         Intent::Duplicate => "⌘D",
@@ -1308,7 +1377,7 @@ impl WorkspaceView {
         next: bool,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
-        let shortcut = if next { "⌘G" } else { "⇧⌘G" };
+        let shortcut = shown_shortcut(if next { "⌘G" } else { "⇧⌘G" });
         div()
             .id(id)
             .role(Role::Button)
@@ -1426,7 +1495,7 @@ impl WorkspaceView {
         let notes = self.matching_notes(query.trim());
         let total = notes.len();
         let now = crate::storage::timestamp();
-        let home = std::env::var("HOME").ok();
+        let home = crate::storage::user_home().map(|home| home.to_string_lossy().into_owned());
         let mut list = div()
             .id("note-results")
             // Rows keep `Role::Button` inside the list: a `ListBoxOption` reaches VoiceOver as
@@ -2400,7 +2469,9 @@ impl WorkspaceView {
             px(100.)
         };
         let width = px(320.).min(viewport.width - px(32.));
-        let available = (viewport.height - top - px(16.)).max(px(0.));
+        // The footer sits over the bottom of the note. A short window keeps the
+        // card above it, so the last row and the character count both stay visible.
+        let available = (viewport.height - top - FOOTER_HEIGHT - px(8.)).max(px(0.));
         let desired = match self.interaction.panel() {
             Panel::Browse => {
                 let query = self.query().read(cx).text().to_owned();
@@ -2504,6 +2575,26 @@ impl Render for WorkspaceView {
         let root = div()
             .key_context("WorkspaceView")
             .track_focus(self.ring.panel())
+            // The pointer can leave the title band while the window follows it.
+            .when(cfg!(windows), |root| {
+                root.on_mouse_move(cx.listener(|this, _, _, cx| {
+                    if this.title_drag {
+                        cx.stop_propagation();
+                        crate::platform::continue_window_drag();
+                    }
+                }))
+                .on_mouse_up(
+                    MouseButton::Left,
+                    cx.listener(|this, _, _, cx| {
+                        if this.title_drag {
+                            this.title_drag = false;
+                            crate::platform::end_window_drag();
+                            this.editor()
+                                .update(cx, |editor, _| editor.set_pointer_suppressed(false));
+                        }
+                    }),
+                )
+            })
             .capture_action(cx.listener(|this, _: &markraft_gpui::Up, w, cx| {
                 if this.panel_key("up", w, cx) {
                     cx.stop_propagation();
@@ -2658,7 +2749,11 @@ impl Render for WorkspaceView {
             .child(
                 self.icon_button(
                     "actions",
-                    format!("{} · ⌘K", self.i18n.text("actions.title")),
+                    format!(
+                        "{} · {}",
+                        self.i18n.text("actions.title"),
+                        shown_shortcut("⌘K")
+                    ),
                     Icon::Command,
                     Intent::Actions,
                     cx,
@@ -2670,7 +2765,11 @@ impl Render for WorkspaceView {
             .child(
                 self.icon_button(
                     "browse",
-                    format!("{} · ⌘P", self.i18n.text("command.browse-notes")),
+                    format!(
+                        "{} · {}",
+                        self.i18n.text("command.browse-notes"),
+                        shown_shortcut("⌘P")
+                    ),
                     Icon::Notes,
                     Intent::Browse,
                     cx,
@@ -2682,7 +2781,11 @@ impl Render for WorkspaceView {
             .child(
                 self.icon_button(
                     "new-note",
-                    format!("{} · ⌘N", self.i18n.text("command.new-note")),
+                    format!(
+                        "{} · {}",
+                        self.i18n.text("command.new-note"),
+                        shown_shortcut("⌘N")
+                    ),
                     Icon::Plus,
                     Intent::New,
                     cx,
@@ -2704,6 +2807,61 @@ impl Render for WorkspaceView {
             .left_0()
             .right_0()
             .h(TOOLBAR_HEIGHT)
+            // Windows hides the caption, and GPUI does not implement
+            // start_window_move there, so the title band moves the window itself.
+            // Buttons stop the press, and a click that never travels still renames.
+            .when(cfg!(windows), |toolbar| {
+                toolbar
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|this, event: &MouseDownEvent, window, cx| {
+                            // The outer edge resizes the window. A press there
+                            // must not start the title-band move.
+                            if on_resize_edge(window, event.position) {
+                                return;
+                            }
+                            // The note sits under the title band. Without this,
+                            // the same press starts a text selection.
+                            cx.stop_propagation();
+                            this.title_drag = true;
+                            this.editor()
+                                .update(cx, |editor, _| editor.set_pointer_suppressed(true));
+                            crate::platform::begin_window_drag(window);
+                        }),
+                    )
+                    .on_mouse_up(
+                        MouseButton::Left,
+                        cx.listener(|this, _, _, cx| {
+                            if this.title_drag {
+                                cx.stop_propagation();
+                                this.editor()
+                                    .update(cx, |editor, _| editor.set_pointer_suppressed(false));
+                            }
+                            this.title_drag = false;
+                            crate::platform::end_window_drag();
+                        }),
+                    )
+                    .on_mouse_move(cx.listener(|this, _, _, cx| {
+                        if this.title_drag {
+                            cx.stop_propagation();
+                            crate::platform::continue_window_drag();
+                        }
+                    }))
+            })
+            .when(cfg!(windows) && !self.embedded, |toolbar| {
+                toolbar.child(
+                    div().absolute().right(px(12.)).top(px(12.)).child(
+                        self.icon_button(
+                            "hide-note",
+                            self.i18n.text("command.hide-window"),
+                            Icon::Close,
+                            Intent::Hide,
+                            cx,
+                        )
+                        .size(px(28.)),
+                    ),
+                )
+            })
             .child(
                 div()
                     .absolute()
@@ -2744,7 +2902,11 @@ impl Render for WorkspaceView {
             .child(
                 div()
                     .absolute()
-                    .right(px(8.))
+                    // Windows keeps the close button on the right, so the note
+                    // actions sit on the left, clear of it. macOS traffic lights
+                    // already occupy the left, so the actions stay on the right.
+                    .when(cfg!(windows), |bar| bar.left(px(12.)))
+                    .when(!cfg!(windows), |bar| bar.right(px(8.)))
                     .top(px(8.))
                     .child(actions)
                     .with_spring(
@@ -3129,7 +3291,7 @@ impl Render for Hint {
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod shortcut_tests {
     // Not `use super::*`: that would bring gpui's `test` macro in over the built-in one.
-    use super::{Command, Intent, TableEdit, shortcut_label};
+    use super::{Command, Intent, TableEdit, shortcut_label, shown_shortcut};
     use crate::doc;
 
     #[test]
@@ -3162,25 +3324,43 @@ mod shortcut_tests {
     #[test]
     fn the_table_gives_every_surface_the_same_labels() {
         // The bindings the toolbar menus and the `/` menu show.
-        assert_eq!(shortcut_label(&Intent::Block(doc::Block::Paragraph)), "⌘0");
+        assert_eq!(
+            shortcut_label(&Intent::Block(doc::Block::Paragraph)),
+            shown_shortcut("⌘0")
+        );
         for level in 1..=6 {
             assert_eq!(
                 shortcut_label(&Intent::Block(doc::Block::Heading(level))),
-                ["⌘1", "⌘2", "⌘3", "⌘4", "⌘5", "⌘6"][usize::from(level) - 1]
+                shown_shortcut(["⌘1", "⌘2", "⌘3", "⌘4", "⌘5", "⌘6"][usize::from(level) - 1])
             );
         }
-        assert_eq!(shortcut_label(&Intent::Mark(doc::Inline::Bold)), "⌘B");
-        assert_eq!(shortcut_label(&Intent::Mark(doc::Inline::Italic)), "⌘I");
+        assert_eq!(
+            shortcut_label(&Intent::Mark(doc::Inline::Bold)),
+            shown_shortcut("⌘B")
+        );
+        assert_eq!(
+            shortcut_label(&Intent::Mark(doc::Inline::Italic)),
+            shown_shortcut("⌘I")
+        );
         assert_eq!(
             shortcut_label(&Intent::Mark(doc::Inline::Strikethrough)),
-            "⇧⌘S"
+            shown_shortcut("⇧⌘S")
         );
-        assert_eq!(shortcut_label(&Intent::Block(doc::Block::Ordered)), "⇧⌘7");
-        assert_eq!(shortcut_label(&Intent::Block(doc::Block::Bullet)), "⇧⌘8");
-        assert_eq!(shortcut_label(&Intent::Block(doc::Block::Task)), "⇧⌘9");
-        assert_eq!(shortcut_label(&Intent::Link), "⌘L");
+        assert_eq!(
+            shortcut_label(&Intent::Block(doc::Block::Ordered)),
+            shown_shortcut("⇧⌘7")
+        );
+        assert_eq!(
+            shortcut_label(&Intent::Block(doc::Block::Bullet)),
+            shown_shortcut("⇧⌘8")
+        );
+        assert_eq!(
+            shortcut_label(&Intent::Block(doc::Block::Task)),
+            shown_shortcut("⇧⌘9")
+        );
+        assert_eq!(shortcut_label(&Intent::Link), shown_shortcut("⌘L"));
         assert_eq!(shortcut_label(&Intent::Rename), "");
-        assert_eq!(shortcut_label(&Intent::Hide), "⌘W");
+        assert_eq!(shortcut_label(&Intent::Hide), shown_shortcut("⌘W"));
         // `:wq` saves and hides, but no single key does both.
         assert_eq!(
             shortcut_label(&Intent::Then(vec![Intent::Save, Intent::Hide])),

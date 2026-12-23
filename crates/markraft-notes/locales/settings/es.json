@@ -1,6 +1,7 @@
 {
   "_version": 1,
   "settings": {
+    "close": "Cerrar",
     "appearance": "Aspecto",
     "auto": "Automático",
     "light": "Claro",
@@ -13,6 +14,8 @@
     "menu-bar": "Barra de menús",
     "menu-bar-icon": "Mostrar icono",
     "menu-bar-icon-help": "Sin el icono, abrir Markraft desde el Finder o Spotlight muestra la nota.",
+    "tray": "Área de notificación",
+    "tray-icon-help": "Sin el icono, abrir Markraft desde el menú Inicio o la búsqueda muestra la nota.",
     "show-and-hide": "Mostrar y ocultar",
     "new-note": "Nota nueva",
     "note-window": "Ventana de notas",
@@ -116,6 +119,7 @@
     "unbound-shortcut": "%{name}, ninguno",
     "shortcut-invalid-key": "Esa tecla no puede formar parte de un atajo global.",
     "shortcut-needs-modifier": "Un atajo global necesita ⌃, ⌥ o ⌘.",
+    "shortcut-needs-modifier-windows": "Un atajo global necesita Ctrl, Alt o Win.",
     "version-build": "Versión %{version} (%{build})",
     "version": "Versión %{version}",
     "smaller": "Reducir",

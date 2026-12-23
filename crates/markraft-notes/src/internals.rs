@@ -22,7 +22,7 @@ pub mod storage {
         HardBreakStyle, ImageNaming, Library, LineHeight, LineWidth, Note, NoteNaming,
         OrderedDelimiter, ParagraphSpacing, TabKey, TextCheckingPreferences, TextCheckingSetting,
         conflict_kept, conflicts_kept, default_notes_folder, ensure_notes_folder,
-        notes_folder_matches, resolve_notes_folder, timestamp,
+        notes_folder_matches, resolve_notes_folder, timestamp, user_home,
     };
 }
 

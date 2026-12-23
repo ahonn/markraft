@@ -44,13 +44,24 @@ pub(super) fn popover_shadow() -> Vec<BoxShadow> {
 
 /// The keys of a shortcut hint. It takes `dark` rather than the app, so the tooltip
 /// view, which owns no palette, draws the same caps as the panels.
+///
+/// Mac labels are one glyph per key (`⌘N`). Windows labels name the key
+/// (`Ctrl+N`), so those split on `+` and each cap grows to fit the word.
 pub(super) fn keycaps(hint: &str, dark: bool) -> Div {
+    let keys: Vec<String> = if hint.contains('+') {
+        hint.split('+')
+            .filter(|part| !part.is_empty())
+            .map(str::to_owned)
+            .collect()
+    } else {
+        hint.chars().map(|key| key.to_string()).collect()
+    };
     div()
         .flex()
         .gap(px(3.))
-        .children(hint.chars().map(move |key| {
-            div()
-                .w(KEYCAP_WIDTH)
+        .children(keys.into_iter().map(move |key| {
+            let wide = key.chars().count() > 1;
+            let mut cap = div()
                 .h(KEYCAP_HEIGHT)
                 .flex()
                 .items_center()
@@ -64,8 +75,13 @@ pub(super) fn keycaps(hint: &str, dark: bool) -> Div {
                 .border_1()
                 .border_color(border_color(dark))
                 .text_size(px(11.))
-                .text_color(muted(dark))
-                .child(key.to_string())
+                .text_color(muted(dark));
+            cap = if wide {
+                cap.min_w(KEYCAP_WIDTH).px(px(4.))
+            } else {
+                cap.w(KEYCAP_WIDTH)
+            };
+            cap.child(key)
         }))
 }
 
