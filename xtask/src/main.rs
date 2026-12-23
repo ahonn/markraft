@@ -4,6 +4,7 @@ mod macos;
 mod mock;
 mod mutants;
 mod release;
+mod windows;
 mod xcode;
 
 use anyhow::{Context, Result, bail};
@@ -11,7 +12,7 @@ use clap::{Parser, Subcommand};
 use std::{path::PathBuf, process::Command};
 
 #[derive(Parser)]
-#[command(about = "Build, release, and test Markraft macOS bundles")]
+#[command(about = "Build, release, and test Markraft bundles")]
 struct Cli {
     #[command(subcommand)]
     command: Task,
@@ -58,6 +59,8 @@ enum Task {
         #[command(subcommand)]
         command: MockTask,
     },
+    /// Build the Microsoft Store MSIX with the identity in packaging/windows.
+    Msix,
     /// Mutation-test the code that differs from a base revision.
     Mutants {
         /// The revision to compare the working tree with.
@@ -192,6 +195,11 @@ fn main() -> Result<()> {
         Task::Mock {
             command: MockTask::Serve { port },
         } => mock::serve(&root, port),
+        Task::Msix => {
+            let package = windows::package(&root)?;
+            println!("Built {}.", package.display());
+            Ok(())
+        }
         Task::Mutants { base } => mutants::run(&root, &base),
     }
 }
