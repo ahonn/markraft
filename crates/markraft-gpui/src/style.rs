@@ -2,7 +2,10 @@ use gpui::{Hsla, Pixels, SharedString, px, rgb, rgba};
 
 /// The system UI face, which a note's text is set in unless the host picks
 /// another.
+#[cfg(not(windows))]
 const DEFAULT_FONT_FAMILY: &str = ".SystemUIFont";
+#[cfg(windows)]
+const DEFAULT_FONT_FAMILY: &str = "Segoe UI";
 
 /// Editor presentation, independent of document semantics and host window policy.
 #[derive(Clone, Debug, PartialEq)]

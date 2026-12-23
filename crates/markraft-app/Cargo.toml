@@ -31,6 +31,16 @@ url = "2"
 # Process integration tests; workspace behavior tests live in markraft-workspace.
 gpui = { workspace = true, features = ["test-support"] }
 
+[target.'cfg(windows)'.dependencies]
+global-hotkey = "0.7"
+tray-icon = { version = "0.21", default-features = false }
+raw-window-handle = "0.6"
+image = { version = "0.25", default-features = false, features = ["png"] }
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
 [target.'cfg(target_os = "macos")'.dependencies]
 libc = "0.2"
 global-hotkey = "0.7"

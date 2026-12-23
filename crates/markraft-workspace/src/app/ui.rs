@@ -1426,7 +1426,7 @@ impl WorkspaceView {
         let notes = self.matching_notes(query.trim());
         let total = notes.len();
         let now = crate::storage::timestamp();
-        let home = std::env::var("HOME").ok();
+        let home = crate::storage::user_home().map(|home| home.to_string_lossy().into_owned());
         let mut list = div()
             .id("note-results")
             // Rows keep `Role::Button` inside the list: a `ListBoxOption` reaches VoiceOver as

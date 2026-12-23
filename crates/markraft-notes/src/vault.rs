@@ -1462,6 +1462,10 @@ pub fn safe_stem(title: &str) -> String {
                 name.push('-');
                 dropped = false;
             }
+            '<' | '>' | '"' | '?' | '*' if cfg!(windows) => {
+                name.push('-');
+                dropped = false;
+            }
             _ if character.is_control() => {
                 name.push('-');
                 dropped = false;
@@ -1479,8 +1483,43 @@ pub fn safe_stem(title: &str) -> String {
             }
         }
     }
-    name.trim_matches(|c: char| c == '.' || c.is_whitespace())
-        .to_owned()
+    let mut name = name
+        .trim_matches(|c: char| c == '.' || c.is_whitespace())
+        .to_owned();
+    if cfg!(windows) && windows_reserved_name(&name) {
+        name.push('_');
+    }
+    name
+}
+
+fn windows_reserved_name(name: &str) -> bool {
+    let stem = name.split('.').next().unwrap_or(name);
+    let upper = stem.to_ascii_uppercase();
+    matches!(
+        upper.as_str(),
+        "CON"
+            | "PRN"
+            | "AUX"
+            | "NUL"
+            | "COM1"
+            | "COM2"
+            | "COM3"
+            | "COM4"
+            | "COM5"
+            | "COM6"
+            | "COM7"
+            | "COM8"
+            | "COM9"
+            | "LPT1"
+            | "LPT2"
+            | "LPT3"
+            | "LPT4"
+            | "LPT5"
+            | "LPT6"
+            | "LPT7"
+            | "LPT8"
+            | "LPT9"
+    )
 }
 /// The stem a user typed for a file, or why it cannot be one. A generated name is
 /// quietly made safe; a typed one is refused instead, because silently filing the note
@@ -2086,6 +2125,7 @@ mod tests {
         assert_eq!(copies.len(), 1);
         assert_eq!(fs::read_to_string(&copies[0]).unwrap().trim_end(), "Local");
     }
+    #[cfg(unix)]
     #[test]
     fn read_only_encoding_and_links_are_protected() {
         use std::os::unix::fs::symlink;
@@ -2124,6 +2164,7 @@ mod tests {
         assert_eq!(store.paths()[0].1, path);
         assert_eq!(fs::read_to_string(&path).unwrap(), "Changed\n");
     }
+    #[cfg(unix)]
     #[test]
     fn no_clobber_write_and_permissions_are_preserved() {
         use std::os::unix::fs::PermissionsExt;
@@ -2430,6 +2471,7 @@ mod tests {
         assert_eq!(usize::try_from(length).ok(), Some(value.len()));
         assert_eq!(&read[..value.len()], value);
     }
+    #[cfg(unix)]
     #[test]
     fn a_new_note_takes_the_permissions_of_the_folder_it_lands_in() {
         use std::os::unix::fs::PermissionsExt;

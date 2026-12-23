@@ -7,10 +7,16 @@ compile_error!(
 #[cfg(not(any(feature = "mac-app-store", feature = "direct-distribution")))]
 compile_error!("select a distribution channel: direct-distribution or mac-app-store");
 
-#[cfg(feature = "direct-distribution")]
+#[cfg(all(feature = "direct-distribution", target_os = "macos"))]
 mod direct;
-#[cfg(feature = "direct-distribution")]
+#[cfg(all(feature = "direct-distribution", target_os = "macos"))]
 pub use direct::Updater;
+
+#[cfg(all(feature = "direct-distribution", not(target_os = "macos")))]
+#[path = "updater/windows.rs"]
+mod windows;
+#[cfg(all(feature = "direct-distribution", not(target_os = "macos")))]
+pub use windows::Updater;
 
 #[cfg(not(feature = "direct-distribution"))]
 mod store;

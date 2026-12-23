@@ -95,13 +95,22 @@ const LOADING_FRAME_MAX_HEIGHT: Pixels = px(320.);
 /// known until it arrives, so the frame only has to read as a picture's place.
 const LOADING_FRAME_MAX_WIDTH: Pixels = px(480.);
 // SF Mono; Menlo is wider and heavier at this size.
+#[cfg(not(windows))]
 const CODE_FONT: &str = ".AppleSystemUIFontMonospaced";
+#[cfg(windows)]
+const CODE_FONT: &str = "Consolas";
 /// The face of the editor's own chrome — a pill's label, an emoji atom —,
 /// which stays the system's whatever [`EditorStyle::font_family`] the note's
 /// text is set in.
+#[cfg(not(windows))]
 const UI_FONT: &str = ".SystemUIFont";
+#[cfg(windows)]
+const UI_FONT: &str = "Segoe UI";
 /// The rounded system design, which has no italic of its own.
+#[cfg(not(windows))]
 const ROUNDED_FONT: &str = ".AppleSystemUIFontRounded";
+#[cfg(windows)]
+const ROUNDED_FONT: &str = "Segoe UI";
 const CODE_PADDING: Pixels = px(12.);
 /// How far a code block's panel reaches above and below its text. It spells no
 /// fences, focused or not, so this is padding and nothing else,
