@@ -10,9 +10,10 @@ use tray_icon::{
 };
 use windows_sys::Win32::Foundation::{HWND, RECT};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    GetForegroundWindow, GetWindowRect, HWND_NOTOPMOST, HWND_TOPMOST, IsIconic, IsWindowVisible,
-    SW_HIDE, SW_RESTORE, SW_SHOW, SWP_NOMOVE, SWP_NOSIZE, SetForegroundWindow, SetWindowPos,
-    ShowWindow,
+    GWL_EXSTYLE, GetForegroundWindow, GetWindowLongPtrW, GetWindowRect, HWND_NOTOPMOST,
+    HWND_TOPMOST, IsIconic, IsWindowVisible, SW_HIDE, SW_RESTORE, SW_SHOW, SWP_FRAMECHANGED,
+    SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetForegroundWindow, SetWindowLongPtrW, SetWindowPos,
+    ShowWindow, WS_EX_APPWINDOW, WS_EX_TOOLWINDOW,
 };
 
 pub use markraft_workspace::standalone::platform::{PlatformEvent, Shortcut};
@@ -241,7 +242,27 @@ impl Platform {
         Ok(())
     }
 
-    pub fn configure_window(&mut self, _window: &mut gpui::Window) -> Result<(), Message> {
+    pub fn configure_window(&mut self, window: &mut gpui::Window) -> Result<(), Message> {
+        let hwnd = hwnd(window)?;
+        unsafe {
+            // A floating note lives in the tray, the way the Mac app stays out of
+            // the Dock. The caption is already hidden by the transparent titlebar.
+            let ex_style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+            let floating = (ex_style | WS_EX_TOOLWINDOW as isize) & !(WS_EX_APPWINDOW as isize);
+            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, floating);
+            let placed = SetWindowPos(
+                hwnd,
+                std::ptr::null_mut(),
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED,
+            );
+            if placed == 0 {
+                return Err(Message::new("error.native-window-control"));
+            }
+        }
         Ok(())
     }
 

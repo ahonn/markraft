@@ -1,6 +1,7 @@
 {
   "_version": 1,
   "settings": {
+    "close": "關閉",
     "appearance": "外觀",
     "auto": "自動",
     "light": "淺色",

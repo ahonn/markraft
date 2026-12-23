@@ -1,6 +1,7 @@
 {
   "_version": 1,
   "settings": {
+    "close": "Schließen",
     "appearance": "Erscheinungsbild",
     "auto": "Automatisch",
     "light": "Hell",

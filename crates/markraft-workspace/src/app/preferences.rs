@@ -93,6 +93,7 @@ impl WorkspaceView {
             self.restyle_editors(cx);
         }
         if before.always_on_top != now.always_on_top
+            && !(cfg!(windows) && self.settings_open)
             && let Some(platform) = &self.platform
             && let Err(error) = platform.set_always_on_top(window, now.always_on_top)
         {

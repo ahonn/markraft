@@ -9,7 +9,7 @@
 use crate::locale::Message;
 use std::{
     fmt,
-    fs::{self, File, OpenOptions},
+    fs::{self, File},
     io::{self, Write},
     path::{Path, PathBuf},
 };
@@ -159,6 +159,7 @@ fn file_index(path: &Path) -> Option<(u64, u64)> {
 
 #[cfg(windows)]
 fn open_for_identity(path: &Path) -> Option<File> {
+    use std::fs::OpenOptions;
     use std::os::windows::fs::OpenOptionsExt;
     const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
     const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
@@ -248,13 +249,13 @@ pub fn move_without_replacing(from: &Path, to: &Path) -> Result<(), StoreError> 
     }
     #[cfg(windows)]
     {
-        return windows_rename_exclusive(from, to).map_err(|error| {
+        windows_rename_exclusive(from, to).map_err(|error| {
             if error.kind() == io::ErrorKind::AlreadyExists {
                 occupied()
             } else {
                 describe(from, &error)
             }
-        });
+        })
     }
     #[cfg(not(windows))]
     {

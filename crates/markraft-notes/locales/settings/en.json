@@ -1,6 +1,7 @@
 {
   "_version": 1,
   "settings": {
+    "close": "Close",
     "appearance": "Appearance",
     "auto": "Auto",
     "light": "Light",
