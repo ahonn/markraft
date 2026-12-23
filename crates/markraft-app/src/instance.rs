@@ -489,6 +489,8 @@ fn canonical_target(file: &Path) -> Result<PathBuf, StoreError> {
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
+    #[cfg(unix)]
+    use std::os::unix::fs::PermissionsExt;
     use std::sync::Barrier;
 
     fn wait_for_requests(instance: &Instance, count: usize) -> Vec<Request> {
