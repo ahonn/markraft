@@ -23,7 +23,6 @@
 - In the App Store version, ask for a rating after regular use, and add Write a Review to the About page.
 - Show the matching text under a note found by its contents in ⌘P, and open the note on that text.
 - Add Find and Replace (⌥⌘F), with options to match case, match whole words, or use a regular expression.
-- Hosts that embed Markraft must depend on `gpui` 0.3.0 in place of `gpui-pre`, and build with Rust 1.100 or later.
 - Move the block under the caret up or down with ⌥↑ and ⌥↓.
 - Add `:s` and `:%s` to Vim mode, to replace a pattern in the current line or in the whole note.
 
@@ -91,16 +90,11 @@
 ### Fixes
 
 - Use the native app icon on newer macOS versions and correctly sized icons on older versions.
-- Add support for sandboxed Mac App Store builds and TestFlight distribution.
-
-#### Keep the note selection unchanged when clicking the character or word counter.
-
-Show a pointer cursor over task checkboxes.
-Use a filled pin icon to distinguish pinned notes in search results.
-
-#### Remember the Settings window position across reopening and app restarts.
-
-Keep the window within the visible display area when restoring its position or changing pages.
+- Keep the note selection unchanged when clicking the character or word counter.
+- Show a pointer cursor over task checkboxes.
+- Use a filled pin icon to distinguish pinned notes in search results.
+- Remember the Settings window position across reopening and app restarts.
+- Keep the Settings window within the visible display area when restoring its position or changing pages.
 
 ## 0.1.7 (2026-10-05)
 
@@ -112,7 +106,7 @@ Keep the window within the visible display area when restoring its position or c
 ### Fixes
 
 - Vertically center the text and caret in the code block language search field.
-- Reduce repeated accessibility processing when editing and scrolling long notes.
+- Make editing and scrolling long notes faster.
 
 ## 0.1.6 (2026-10-01)
 
