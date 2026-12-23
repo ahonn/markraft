@@ -132,10 +132,9 @@ enum Intent {
 
 /// The outer band that resizes a frameless Windows note. The title band leaves
 /// presses here alone, so a drag on the edge changes the size.
-#[cfg(windows)]
+/// The call site uses `cfg!`, so this stays compiled on macOS too.
 const RESIZE_MARGIN: Pixels = px(12.);
 
-#[cfg(windows)]
 fn on_resize_edge(window: &Window, position: Point<Pixels>) -> bool {
     let size = window.bounds().size;
     position.x < RESIZE_MARGIN
