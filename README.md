@@ -28,6 +28,7 @@ Press <kbd>⌥N</kbd> in any app to write, and again to put it away. Markraft ke
 <p align="center">
   <a href="https://github.com/ahonn/markraft/releases/latest/download/Markraft.dmg"><b>Download the free .dmg</b></a>
   · <a href="#installation">Installation</a>
+  · <a href="https://markraft.app">Website</a>
 </p>
 
 ## Features
@@ -84,7 +85,7 @@ Turn on **Vim mode** in Settings → Editor. The editor starts in Normal mode an
 
 Normal, Insert, Visual and Visual Line modes work with the usual motions, operators, counts and text objects, `/` search, and common commands such as `:w`, `:q` and `:wq`. `dd` and `yy` take a whole Markdown block, so a list item keeps its nesting when pasted. In Normal mode <kbd>Esc</kbd> does not hide the window; use `:q`.
 
-`f` and `t`, `.` repeat, registers, `?` and regular expressions are not supported.
+`f` and `t`, `.` repeat, named registers and `?` are not supported. `:s` and `:%s` take a regular expression.
 
 ## Your notes
 
