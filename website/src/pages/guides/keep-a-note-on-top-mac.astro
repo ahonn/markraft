@@ -1,0 +1,59 @@
+---
+import Prose from '../../layouts/Prose.astro';
+import Shot from '../../components/Shot.astro';
+import settingsGeneral from '../../assets/pages/settings-general.png';
+---
+
+<Prose
+  title="How to Keep a Note on Top of Other Windows on Mac — Markraft"
+  description="macOS has no setting that keeps any window on top. Here is how to keep a note visible over other apps with Stickies, Apple Notes, Obsidian or Markraft."
+  heading="How to keep a note on top of other windows on Mac"
+  note="Checked on macOS in December 2026."
+  download
+>
+  <p>
+    macOS has no setting that keeps any window above the others. A few note apps have their own option for it. Use the
+    one that matches how you keep notes.
+  </p>
+
+  <h2>Stickies: Float on Top</h2>
+  <ol>
+    <li>Open Stickies and select the note.</li>
+    <li>Choose Window &gt; Float on Top.</li>
+  </ol>
+  <p>
+    The note stays above other windows. Stickies keeps formatted text, and it exports plain text, RTF or RTFD, not Markdown.
+  </p>
+
+  <h2>Apple Notes: Quick Note</h2>
+  <p>
+    Hold the Fn or Globe key and press Q. You can also move the pointer to the bottom-right corner of the screen, which
+    is the default hot corner for Quick Note. Apple says a Quick Note stays visible on the screen while it is open. The
+    note is saved in Apple Notes, not as a file.
+  </p>
+
+  <h2>Obsidian: Toggle always on top</h2>
+  <ol>
+    <li>Open the note in a new window, for example with Open in new window from the note's menu.</li>
+    <li>Press <kbd>⌘P</kbd> to open the command palette.</li>
+    <li>Run Toggle always on top.</li>
+  </ol>
+  <p>The pop-out window stays above other windows while Obsidian is open.</p>
+
+  <h2>Markraft: a note that floats by default</h2>
+  <p>
+    Markraft is a Markdown notepad made for this. Its note window floats above other apps from the start. Press
+    <kbd>⌥N</kbd> in any app to show the note, and press it again to hide it. Each note is a plain <code>.md</code> file
+    in a folder you choose, so you can also <a href="/obsidian/">use it with your Obsidian vault</a>.
+  </p>
+  <p>
+    To change this, open Settings and select General. Keep above other windows turns floating on or off. Show on all
+    desktops makes the note follow you to every Space, including full-screen apps.
+  </p>
+  <Shot
+    src={settingsGeneral}
+    width={560}
+    alt="The General page of Markraft Settings. Under Note window, Keep above other windows is on, and Show on all desktops is off."
+    caption="Settings › General › Note window."
+  />
+</Prose>

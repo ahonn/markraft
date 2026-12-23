@@ -1,0 +1,89 @@
+---
+import Prose from '../layouts/Prose.astro';
+import Loop from '../components/Loop.astro';
+import Shot from '../components/Shot.astro';
+import linkMenu from '../assets/pages/link-menu.png';
+import settingsFiles from '../assets/pages/settings-files.png';
+---
+
+<Prose
+  title="A Floating Notepad for Your Obsidian Vault — Markraft"
+  description="Write in your Obsidian vault from any app. Press ⌥N to show a small Markdown note over your work. Wiki links, callouts and daily notes work with your vault."
+  heading="A floating notepad for your Obsidian vault"
+  download
+>
+  <p>
+    Markraft opens your Obsidian vault in a small window that floats over any app. Press <kbd>⌥N</kbd> to write a note,
+    and press it again to put the window away. Your notes stay the same <code>.md</code> files that Obsidian reads, so
+    whatever you write appears in Obsidian at once.
+  </p>
+  <figure class="overflow-hidden rounded-[14px] border border-line bg-backdrop">
+    <Loop
+      name="your-files"
+      width={1600}
+      height={580}
+      label="A task added and checked in Markraft appears at once in Obsidian, open on the same folder."
+    />
+  </figure>
+
+  <h2>Set it up</h2>
+  <ol>
+    <li>In Markraft, open Settings and select Files.</li>
+    <li>Open the Notes folder menu and choose Choose Folder.</li>
+    <li>Select your vault folder in the macOS folder picker.</li>
+  </ol>
+  <p>Your notes appear in Markraft. Press <kbd>⌘P</kbd> to find a note by its name or by what is in it.</p>
+
+  <h2>What works with your vault</h2>
+  <ul>
+    <li>
+      <strong>Wiki links.</strong> Type <code>[[</code> to pick a note. Markraft finds a linked note by its name anywhere in
+      the vault, and <code>[[note|text]]</code> shows your own text.
+    </li>
+    <li>
+      <strong>Renaming.</strong> When you rename a note in Markraft, it can update the links to that note.
+    </li>
+    <li>
+      <strong>Daily notes.</strong> In Settings, Sync from Obsidian copies the folder, date format and template of the
+      Daily notes or Periodic Notes plugin, so Markraft opens the same note for today.
+    </li>
+    <li>
+      <strong>Formatting.</strong> Callouts, <code>==highlights==</code>, footnotes, math, tables, task lists and
+      embedded images such as <code>![[photo.png]]</code> show formatted as you type.
+    </li>
+    <li><strong>Properties.</strong> Front matter at the top of a note is kept exactly as it is.</li>
+  </ul>
+  <Shot
+    src={linkMenu}
+    alt="A Markraft note where typing two square brackets opens a list of notes in the vault, such as Weekly review, a daily note and Spring trip in the Projects folder."
+    caption="Type [[ to link to any note in the vault."
+  />
+  <Shot
+    src={settingsFiles}
+    width={560}
+    alt="The Files page of Markraft Settings, with the notes folder, image settings, daily note folder, date format, template and a Sync from Obsidian button."
+    caption="Settings › Files: Sync from Obsidian copies your daily note settings."
+  />
+
+  <h2>What stays in Obsidian</h2>
+  <p>Markraft is a notepad, not a second copy of Obsidian. A few things work differently:</p>
+  <ul>
+    <li>A link to a heading, such as <code>[[note#heading]]</code>, opens the note at the top.</li>
+    <li>An embedded note shows as a link, not as the content of that note.</li>
+    <li>Tags are plain text. Markraft does not list or search them separately.</li>
+  </ul>
+
+  <h2>Your vault stays clean</h2>
+  <p>
+    Markraft keeps its settings and recovery drafts in <code>~/Library/Application Support/Markraft</code>, not in your
+    vault. It adds a file to the vault only when you add an image. Images go into an <code>assets</code> folder beside
+    the note, or into a folder you choose in Settings.
+  </p>
+
+  <h2>Why not keep Obsidian on top?</h2>
+  <p>
+    Obsidian can keep a pop-out window above other windows with its Toggle always on top command. Markraft takes a
+    different approach: it is a separate, small app that you show and hide with one shortcut from any app, and Obsidian
+    does not need to be open. Use Obsidian to organize and connect your notes, and Markraft to write them down quickly.
+  </p>
+</Prose>

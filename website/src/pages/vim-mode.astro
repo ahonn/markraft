@@ -1,0 +1,104 @@
+---
+import Prose from '../layouts/Prose.astro';
+import Loop from '../components/Loop.astro';
+
+const groups: [label: string, keys: string[], note?: string][] = [
+  ['Modes', ['v', 'V'], 'Normal, Insert, Visual and Visual Line'],
+  ['Motions', ['h', 'j', 'k', 'l', 'w', 'b', 'e', '0', '^', '$', 'gg', 'G'], 'Motions take a count'],
+  ['Operators', ['d', 'c', 'y', 'dd', 'cc', 'yy']],
+  ['Editing', ['x', 'D', 'C', 'i', 'a', 'I', 'A', 'o', 'O', 'p', 'P', 'u', 'Ctrl-R']],
+  ['Text objects', ['iw', 'i"', "i'", 'i`', 'i(', 'i[', 'i{', 'i<', 'ip'], 'Each also has its a form, such as aw'],
+  ['Search', ['/', 'n', 'N']],
+  ['Clipboard', [], 'Yank and put use the system clipboard'],
+];
+
+const commands = [
+  [':w', 'Save the note'],
+  [':q', 'Hide the window'],
+  [':wq, :x', 'Save and hide the window'],
+  [':e', 'Load the note again from disk'],
+  [':enew', 'Start a new note'],
+  [':ls', 'Browse your notes'],
+  [':today, :dprev, :dnext', 'Open today’s, the previous or the next daily note'],
+  [':s/old/new/g, :%s/old/new/g', 'Replace a regular expression in the current line or in the whole note. The flags are g, i and I'],
+];
+---
+
+<Prose
+  title="Vim Mode for Markdown Notes on Mac — Markraft"
+  description="Markraft has a built-in vim mode for Markdown notes on Mac: motions, operators, text objects, search and ex commands such as :wq and :%s."
+  heading="Vim mode for your Markdown notes"
+  download
+>
+  <p>
+    Markraft has vim mode built in. Turn it on in Settings, under Editor, and edit your notes with the keys you already
+    know. Markraft starts in Normal mode and shows the current mode.
+  </p>
+  <figure class="overflow-hidden rounded-[14px] border border-line bg-backdrop">
+    <Loop
+      name="vim"
+      width={1320}
+      height={920}
+      label="In vim mode, a task is moved with dd and p, text is appended with A, and :wq saves and hides the window."
+    />
+  </figure>
+
+  <h2>Markdown blocks move as one piece</h2>
+  <p>
+    <code>dd</code> and <code>yy</code> take a whole Markdown block. A list item keeps its nesting when you put it
+    somewhere else, and a table or code block moves in one step.
+  </p>
+
+  <h2>Keys</h2>
+  <div class="table">
+    <table>
+      <tbody>
+        {
+          groups.map(([label, keys, note]) => (
+            <tr>
+              <th scope="row">{label}</th>
+              <td>
+                {keys.length > 0 && <span class="keys">{keys.map((key) => <code>{key}</code>)}</span>}
+                {note && <span class="block">{note}</span>}
+              </td>
+            </tr>
+          ))
+        }
+      </tbody>
+    </table>
+  </div>
+
+  <h2>Commands</h2>
+  <div class="table">
+    <table>
+      <tbody>
+        {
+          commands.map(([command, action]) => (
+            <tr>
+              <th scope="row"><code>{command}</code></th>
+              <td>{action}</td>
+            </tr>
+          ))
+        }
+      </tbody>
+    </table>
+  </div>
+  <p>
+    In Normal mode, <kbd>Esc</kbd> does not hide the window. Use <code>:q</code>, or press <kbd>⌥N</kbd> from any mode.
+  </p>
+
+  <h2>Not supported</h2>
+  <p>
+    <code>f</code> and <code>t</code>, <code>.</code> repeat, <code>J</code>, marks, macros, named registers and
+    <code>?</code> search are not available. Ranges such as <code>:1,5s</code> are not accepted.
+  </p>
+</Prose>
+
+<style>
+  .keys {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.375rem;
+    margin-bottom: 0.25rem;
+  }
+</style>

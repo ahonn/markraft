@@ -3,38 +3,37 @@ import Base from '../layouts/Base.astro';
 import Loop from '../components/Loop.astro';
 import DownloadLinks from '../components/DownloadLinks.astro';
 import Footer from '../components/Footer.astro';
-import { appStoreUrl, downloadUrl, repo } from '../downloads';
+import { appStoreUrl, downloadNote, repo } from '../downloads';
+import { latestRelease } from '../releases';
 
 const title = 'Markraft — Open Source Floating Markdown Notepad for Mac';
 const description =
-  'A floating Markdown notepad for Mac. Keep notes as plain .md files. Buy on the Mac App Store to support development, or download directly for free.';
+  'A floating Markdown notepad for Mac. Press ⌥N in any app to write. Notes are plain .md files that work with Obsidian. On the Mac App Store.';
+const latest = await latestRelease();
 
 const faq = [
   {
-    question: 'Is Markraft free?',
-    answer: 'The direct download is free, and the source code is open on GitHub. The Mac App Store version is a one-time purchase. Neither version requires a Markraft account or subscription.',
+    question: 'How much does Markraft cost?',
+    answer: 'Markraft is a one-time purchase on the Mac App Store, which shows the price in your local currency. There is no subscription and no Markraft account. Your purchase supports development.',
   },
   {
-    question: 'Why buy from the Mac App Store?',
-    answer: 'Your purchase supports development. The App Store handles installation and updates, and shows the price in your local currency.',
-  },
-  {
-    question: 'What is different between the two versions?',
-    answer: 'Both versions work with plain Markdown files. In the Mac App Store version, choose your existing notes folder through the macOS folder picker to grant access. The App Store handles updates for its version. The direct-download version uses its own updater.',
-  },
-  {
-    question: 'Can I keep my notes when switching versions?',
-    answer: 'Yes. Choose your existing notes folder in the version you install. Your Markdown files need no conversion. Check your preferences after switching versions.',
-    link: { href: '/support/#switching-versions', text: 'How to switch versions' },
+    question: 'Can I use my existing notes folder?',
+    answer: 'Yes. Choose the folder in Settings. The macOS folder picker gives Markraft access to it. Your Markdown files need no conversion.',
   },
   {
     question: 'How do I update Markraft?',
-    answer: 'Update the Mac App Store version through the App Store. The direct-download version has an automatic update check and a Check for Updates command in Settings.',
+    answer: 'The Mac App Store installs updates, as it does for your other apps.',
   },
   {
     question: 'Can I use it with my Obsidian vault?',
     answer:
       'Yes. Choose your vault as the notes folder. Links between notes work the same way, and Markraft adds no extra files to it.',
+    link: { href: '/obsidian/', text: 'Using Markraft with Obsidian' },
+  },
+  {
+    question: 'How is Markraft different from Raycast Notes?',
+    answer: 'Raycast keeps notes in its own database. Markraft saves each note as a plain .md file in a folder you choose, so other editors and sync services work with your notes directly.',
+    link: { href: '/raycast-notes-alternative/', text: 'Markraft compared with Raycast Notes' },
   },
   {
     question: 'How do my notes sync?',
@@ -46,7 +45,7 @@ const faq = [
   },
   {
     question: 'Does it connect to the internet?',
-    answer: 'Both versions can load images linked from the web. You can disable this in Settings. The direct-download version also checks for updates. The App Store delivers updates for its version. Markraft never uploads your notes.',
+    answer: 'Markraft can load images linked from the web. You can turn this off in Settings. Markraft never uploads your notes.',
   },
   {
     question: 'Which Macs does it run on?',
@@ -63,18 +62,21 @@ const structuredData = [
     url: 'https://markraft.app/',
     applicationCategory: 'ProductivityApplication',
     operatingSystem: 'macOS 13 or later',
-    downloadUrl: downloadUrl,
+    downloadUrl: appStoreUrl,
+    softwareVersion: latest.version,
+    dateModified: latest.date,
+    screenshot: new URL('/media/format-as-you-type.jpg', Astro.site).href,
+    image: new URL('/icon.png', Astro.site).href,
     license: `${repo}/blob/master/LICENSE`,
-    offers: [
-      { '@type': 'Offer', name: 'Free direct download', url: downloadUrl, price: '0', priceCurrency: 'USD' },
-      {
-        '@type': 'Offer',
-        name: 'Mac App Store purchase',
-        url: appStoreUrl,
-        // Storefront prices vary by region. Do not attach the free download's price to this offer.
-        description: 'One-time purchase to support development. See the Mac App Store for your local price.',
-      },
-    ],
+    publisher: { '@type': 'Organization', name: 'Techflow Studio Limited' },
+    sameAs: [repo, appStoreUrl],
+    offers: {
+      '@type': 'Offer',
+      name: 'Mac App Store purchase',
+      url: appStoreUrl,
+      // Storefront prices vary by region, so the offer names no price.
+      description: 'One-time purchase. See the Mac App Store for your local price.',
+    },
   },
   {
     '@context': 'https://schema.org',
@@ -94,7 +96,6 @@ const h2 = 'text-[clamp(1.75rem,3.6vw,2.375rem)] font-semibold leading-[1.12] tr
 const h2Mark = 'text-[clamp(1.5rem,3.4vw,2.25rem)]';
 const lead = 'text-lg leading-[1.62] text-body';
 const media = 'overflow-hidden rounded-[14px] border border-line bg-backdrop';
-const requirements = 'macOS 13+ · Apple Silicon and Intel';
 ---
 
 <Base title={title} description={description} structuredData={structuredData}>
@@ -128,7 +129,7 @@ const requirements = 'macOS 13+ · Apple Silicon and Intel';
       </div>
       <div class="hang mt-10">
         <span></span>
-        <DownloadLinks position="hero" note={`App Store purchase supports development · ${requirements}`} />
+        <DownloadLinks position="hero" note={downloadNote} />
       </div>
     </section>
 
@@ -262,7 +263,7 @@ const requirements = 'macOS 13+ · Apple Silicon and Intel';
         <span></span>
         <p class={lead}>
           Switch on vim mode in Settings and edit with the keys you already know. It treats lists, tables and code
-          blocks as whole pieces, so moving them around just works.
+          blocks as whole pieces, so moving them around just works. <a href="/vim-mode/">See every supported key</a>.
         </p>
       </div>
       <div class="hang mt-6">
@@ -344,7 +345,7 @@ const requirements = 'macOS 13+ · Apple Silicon and Intel';
       </div>
       <div class="hang mt-8">
         <span></span>
-        <DownloadLinks position="footer" note={`App Store purchase supports development · ${requirements}`} />
+        <DownloadLinks position="footer" note={downloadNote} />
       </div>
     </section>
   </main>

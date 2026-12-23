@@ -1,0 +1,73 @@
+---
+import Prose from '../layouts/Prose.astro';
+import Shot from '../components/Shot.astro';
+import noteTable from '../assets/pages/note-table.png';
+---
+
+<Prose
+  title="Tot, Antinote and Scratchpad Alternative for Mac — Markraft"
+  description="Looking for a Tot, Antinote or Scratchpad alternative? Compare floating note apps for Mac by note storage, Markdown support and price."
+  heading="Floating note apps for Mac, compared"
+  note="Details checked on each app's website and App Store page on December 23, 2026."
+  download
+>
+  <p>
+    Several Mac apps keep a quick note close at hand. They differ most in two things: how many notes they hold, and
+    where those notes are stored. This page compares them with Markraft, so you can pick the one that fits.
+  </p>
+
+  <h2>Markraft</h2>
+  <p>
+    A floating Markdown notepad. Press <kbd>⌥N</kbd> in any app to show the note, and again to hide it. You can keep as
+    many notes as you like. Each one is a plain <code>.md</code> file in a folder you choose, so Obsidian or any other
+    editor can open it. Formatting shows as you type. Markraft is open source and a one-time purchase on the Mac App
+    Store.
+  </p>
+  <Shot
+    src={noteTable}
+    alt="A Markraft note titled Website redesign, with a Goal callout and a table of pages, owners and status."
+    caption="Callouts and tables, formatted as you type."
+  />
+
+  <h2>Tot</h2>
+  <p>
+    Tot, from The Iconfactory, holds seven notes, one for each colored dot. Notes are rich or plain text, sync through
+    iCloud, and Tot can convert them to Markdown. Tot is free on the Mac App Store, and its premium features are a $19.99
+    in-app purchase. Tot Pocket brings the notes to iPhone and iPad.
+  </p>
+  <p>
+    <strong>Choose Markraft if</strong> you want more than seven notes, or notes that are files you can open in another
+    editor.
+  </p>
+
+  <h2>Antinote</h2>
+  <p>
+    Antinote is a $5 scratchpad for macOS 14 and later. It keeps notes in a database on your Mac, with optional iCloud
+    sync, and exports them to Markdown, Apple Notes, Obsidian and other formats.
+  </p>
+  <p>
+    <strong>Choose Markraft if</strong> you want notes saved as Markdown files from the start, without an export step.
+  </p>
+
+  <h2>Scratchpad</h2>
+  <p>
+    Scratchpad, by Sindre Sorhus, is built around a single note that stays open. It is plain text only and costs $12.
+    In menu bar mode it stays on top of other windows.
+  </p>
+  <p>
+    <strong>Choose Markraft if</strong> you want more than one note, or formatting such as headings, task lists and
+    tables.
+  </p>
+
+  <h2>Raycast Notes</h2>
+  <p>
+    Raycast Notes is part of Raycast. It keeps notes in Raycast's own database and syncs them with a Pro subscription.
+    See <a href="/raycast-notes-alternative/">Markraft compared with Raycast Notes</a>.
+  </p>
+
+  <h2>Stickies and Apple Notes</h2>
+  <p>
+    The apps that come with macOS can also keep a note in view. See
+    <a href="/guides/keep-a-note-on-top-mac/">how to keep a note on top of other windows</a>.
+  </p>
+</Prose>

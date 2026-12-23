@@ -18,7 +18,7 @@ import { appStoreUrl, repo } from '../downloads';
   <ul>
     <li>The Markraft version, shown in Settings under About.</li>
     <li>Your macOS version.</li>
-    <li>Whether you installed the Mac App Store version or the direct-download version.</li>
+    <li>Whether you installed Markraft from the Mac App Store or from a disk image.</li>
     <li>
       The crash report, if Markraft quit unexpectedly. Reports are saved on your Mac in{' '}
       <code>~/Library/Logs/Markraft</code> and are sent only when you attach one yourself.
@@ -48,37 +48,31 @@ import { appStoreUrl, repo } from '../downloads';
 
   <h2>Installing and updating</h2>
   <p>
-    The <a href={appStoreUrl}>Mac App Store version</a> is a one-time purchase that supports development.
+    Get Markraft from the <a href={appStoreUrl}>Mac App Store</a>. It is a one-time purchase that supports development.
     The App Store shows your local price and handles installation and updates.
   </p>
   <p>
-    The <a href="/#download">direct-download version</a> is free. Open the downloaded <code>.dmg</code> file and drag
-    Markraft to Applications. This version checks for updates through its own updater. To check manually, open
-    Settings, select About, and choose Check for Updates.
-  </p>
-  <p>
-    With <a href="https://brew.sh">Homebrew</a>, the same version installs with
-    <code>brew tap ahonn/markraft https://github.com/ahonn/markraft</code> and then
-    <code>brew install --cask ahonn/markraft/markraft</code>.
+    If you installed Markraft from a disk image, it updates through its own updater. To check manually, open Settings,
+    select About, and choose Check for Updates.
   </p>
 
-  <h2 id="switching-versions">Switching versions with existing notes</h2>
+  <h2 id="switching-versions">Moving to the Mac App Store version</h2>
   <p>
-    Both versions use plain Markdown files. Your notes need no conversion. Use the steps below to select your existing
-    notes folder in the version you install.
+    If you used Markraft from a disk image, you can keep your notes. They are plain Markdown files and need no
+    conversion. Use the steps below to select your existing notes folder in the Mac App Store version.
   </p>
   <ol>
     <li>In your current version, open Settings and select Files.</li>
     <li>Open the Notes folder menu and choose Show in Finder to locate your existing folder.</li>
     <li>Quit Markraft with ⌘Q.</li>
-    <li>Install and open the version you want to use.</li>
+    <li>Install Markraft from the Mac App Store and open it.</li>
     <li>In Settings, select Files.</li>
     <li>Open the Notes folder menu and choose Choose Folder.</li>
     <li>Select your existing notes folder in the macOS folder picker.</li>
   </ol>
   <p>
     Your existing notes appear in Markraft. The folder picker also grants the Mac App Store version access to the folder.
-    Check your shortcuts and other preferences after switching. These steps select your notes folder and do not transfer settings.
+    Check your shortcuts and other preferences afterwards. These steps select your notes folder and do not transfer settings.
   </p>
 
   <h2>Mac App Store purchases</h2>

@@ -7,7 +7,6 @@ Markraft is an open-source alternative to Raycast Notes. It runs on macOS 13 or 
 ## Get Markraft
 
 - [Mac App Store](https://apps.apple.com/app/id6819551024): one-time purchase that supports development. The App Store handles updates.
-- [Free direct download](https://github.com/ahonn/markraft/releases/latest/download/Markraft.dmg): the same app as a disk image, with its own updater.
 - [Source code on GitHub](https://github.com/ahonn/markraft)
 
 ## Features
@@ -23,5 +22,11 @@ Markraft is an open-source alternative to Raycast Notes. It runs on macOS 13 or 
 ## Pages
 
 - [Home](https://markraft.app/): features, screenshots and FAQ.
-- [Support](https://markraft.app/support/): how to report a problem, and how to switch between the App Store and direct-download versions.
+- [Support](https://markraft.app/support/): how to report a problem, and how to move an existing notes folder to the App Store version.
 - [Privacy Policy](https://markraft.app/privacy/): every network connection the app and the website make.
+- [Obsidian](https://markraft.app/obsidian/): using Markraft as a floating notepad for an Obsidian vault.
+- [Raycast Notes alternative](https://markraft.app/raycast-notes-alternative/): how Markraft compares with Raycast Notes.
+- [Alternatives](https://markraft.app/alternatives/): Markraft compared with Tot, Antinote and Scratchpad.
+- [Keep a note on top](https://markraft.app/guides/keep-a-note-on-top-mac/): ways to keep a note above other windows on Mac.
+- [Vim mode](https://markraft.app/vim-mode/): the keys and commands vim mode supports.
+- [Changelog](https://markraft.app/changelog/): features and fixes in each release.

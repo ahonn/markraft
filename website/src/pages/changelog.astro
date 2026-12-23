@@ -1,0 +1,18 @@
+---
+import { render } from 'astro:content';
+import Prose from '../layouts/Prose.astro';
+import { changelog, latestRelease } from '../releases';
+
+const { Content } = await render(await changelog());
+const latest = await latestRelease();
+---
+
+<Prose
+  title="Changelog — Markraft"
+  description="What is new in each Markraft release: features and fixes for the floating Markdown notepad for Mac."
+  heading="Changelog"
+  note={`Latest release: ${latest.version}, ${latest.date}`}
+>
+  <p>Each release reaches the Mac App Store after Apple's review, so an update can arrive later than the date shown here.</p>
+  <Content />
+</Prose>

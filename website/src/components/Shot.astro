@@ -1,0 +1,36 @@
+---
+import type { ImageMetadata } from 'astro';
+import { Image } from 'astro:assets';
+
+interface Props {
+  src: ImageMetadata;
+  alt: string;
+  caption?: string;
+  /** The widest the image is shown, in CSS pixels. Captures are taken at 2x. */
+  width?: number;
+  /** A capture without its own window frame, such as a cropped list, gets a border. */
+  framed?: boolean;
+}
+
+const { src, alt, caption, width = 704, framed = false } = Astro.props;
+const widths = [width, Math.round(width * 1.5), width * 2].filter((w) => w <= src.width);
+---
+
+<figure class="shot">
+  <Image
+    src={src}
+    alt={alt}
+    widths={widths}
+    sizes={`(max-width: ${width}px) 100vw, ${width}px`}
+    class:list={['mx-auto h-auto w-full', framed && 'rounded-[10px] border border-line bg-white']}
+    style={`max-width: ${width}px`}
+  />
+  {
+    caption && (
+      // A window capture carries its shadow in a transparent margin, so its caption moves up into that margin.
+      <figcaption class:list={['text-center font-mono text-[13px] text-subtle', framed ? 'mt-3' : '-mt-6']}>
+        {caption}
+      </figcaption>
+    )
+  }
+</figure>

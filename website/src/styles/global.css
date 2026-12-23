@@ -124,38 +124,4 @@
       opacity: 0;
     }
   }
-
-  /* Press feedback starts on pointer-down; hover only where a pointer can hover. */
-  .btn {
-    @apply inline-flex min-h-[46px] items-center justify-center rounded-[10px] border border-edge bg-white px-[18px] font-mono text-[15px] text-ink select-none;
-    -webkit-tap-highlight-color: transparent;
-    transition:
-      background-color 150ms ease-out,
-      border-color 150ms ease-out,
-      transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
-  }
-
-  .btn:active {
-    transform: scale(0.97);
-  }
-
-  .btn:focus-visible {
-    @apply outline-2 outline-offset-3 outline-brand;
-  }
-
-  @media (hover: hover) {
-    .btn:hover {
-      @apply border-[#b9b9b2] bg-well text-ink;
-    }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .btn {
-      transition: background-color 150ms ease-out, border-color 150ms ease-out;
-    }
-
-    .btn:active {
-      transform: none;
-    }
-  }
 }

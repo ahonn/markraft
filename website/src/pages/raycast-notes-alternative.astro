@@ -1,0 +1,87 @@
+---
+import Prose from '../layouts/Prose.astro';
+import Shot from '../components/Shot.astro';
+import noteWeekly from '../assets/pages/note-weekly.png';
+import notesFolder from '../assets/pages/notes-folder.png';
+
+const rows = [
+  ['Where notes are kept', 'A .md file for each note, in a folder you choose', 'An encrypted database inside Raycast'],
+  ['Other editors', 'Obsidian, VS Code or any editor opens the same files', 'Export one note at a time as plain text, Markdown or HTML'],
+  ['Sync between Macs', 'iCloud Drive, Dropbox or any service that syncs a folder', 'Cloud Sync, with a Raycast Pro subscription'],
+  ['Price', 'One-time purchase on the Mac App Store', 'Notes are free. Pro is $10 a month or $96 a year'],
+  ['Platforms', 'macOS 13 or later', 'macOS, Windows and iOS'],
+  ['Source code', 'Open source, MIT license', 'Extensions are open source'],
+];
+---
+
+<Prose
+  title="An Open-Source Raycast Notes Alternative — Markraft"
+  description="Markraft is a floating Markdown notepad for Mac that keeps every note as a plain .md file. Compare it with Raycast Notes: storage, sync, export and price."
+  heading="An open-source Raycast Notes alternative"
+  note="Raycast details checked on raycast.com on December 23, 2026."
+  download
+>
+  <p>
+    Markraft and Raycast Notes both show a Markdown note over your work when you press a shortcut. The main difference
+    is where your notes live. Raycast keeps notes in its own database. Markraft saves each note as a plain
+    <code>.md</code> file in a folder you choose, so your notes stay readable without Markraft.
+  </p>
+  <Shot
+    src={noteWeekly}
+    alt="A Markraft note window titled Weekly review, with headings, a bulleted list and two open tasks."
+  />
+
+  <div class="table">
+    <table>
+      <thead>
+        <tr><th scope="col"></th><th scope="col">Markraft</th><th scope="col">Raycast Notes</th></tr>
+      </thead>
+      <tbody>
+        {
+          rows.map(([label, markraft, raycast]) => (
+            <tr>
+              <th scope="row">{label}</th>
+              <td>{markraft}</td>
+              <td>{raycast}</td>
+            </tr>
+          ))
+        }
+      </tbody>
+    </table>
+  </div>
+
+  <h2>Your notes are files</h2>
+  <p>
+    Because every note is a file, you choose the tools around it. Keep the folder in iCloud Drive to sync it, back it
+    up with Time Machine, or <a href="/obsidian/">point Markraft at your Obsidian vault</a>.
+    Nothing needs to be exported first.
+  </p>
+  <Shot
+    src={notesFolder}
+    framed
+    alt="A Finder list of the notes folder: Daily, Projects and Templates folders, and notes such as Inbox.md, Meeting notes.md and Weekly review.md."
+    caption="The same notes in Finder: one Markdown file for each note."
+  />
+
+  <h2>Made for writing on the keyboard</h2>
+  <ul>
+    <li>Formatting shows as you type. Marks such as <code>**</code> appear only on the line you are editing.</li>
+    <li><kbd>⌘K</kbd> runs any command, and <kbd>⌘P</kbd> finds a note by what is in it.</li>
+    <li>Tables, task lists, code blocks, math and <code>[[wiki links]]</code>.</li>
+    <li><a href="/vim-mode/">Vim mode</a> is built in.</li>
+  </ul>
+
+  <h2>When Raycast Notes fits better</h2>
+  <p>
+    If you already use Raycast and want your notes on Windows or iPhone too, Raycast Notes covers more platforms.
+    Markraft runs only on the Mac.
+  </p>
+
+  <h2>Move your notes from Raycast Notes</h2>
+  <ol>
+    <li>In Raycast Notes, export each note as Markdown.</li>
+    <li>Save the exported files in your Markraft notes folder.</li>
+    <li>Press <kbd>⌘P</kbd> in Markraft to find them.</li>
+  </ol>
+  <p>The files that Raycast exports do not include images. Add images to those notes again in Markraft.</p>
+</Prose>
