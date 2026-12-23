@@ -2764,7 +2764,7 @@ impl Render for WorkspaceView {
                 div()
                     .absolute()
                     .left(px(112.))
-                    .right(px(if cfg!(windows) { 148. } else { 112. }))
+                    .right(px(112.))
                     .top(px(17.))
                     .flex()
                     .justify_center()
@@ -2800,7 +2800,11 @@ impl Render for WorkspaceView {
             .child(
                 div()
                     .absolute()
-                    .right(px(if cfg!(windows) { 40. } else { 8. }))
+                    // Windows keeps the close button on the right, so the note
+                    // actions sit on the left, clear of it. macOS traffic lights
+                    // already occupy the left, so the actions stay on the right.
+                    .when(cfg!(windows), |bar| bar.left(px(8.)))
+                    .when(!cfg!(windows), |bar| bar.right(px(8.)))
                     .top(px(8.))
                     .child(actions)
                     .with_spring(
