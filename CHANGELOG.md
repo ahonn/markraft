@@ -1,3 +1,9 @@
+## 1.1.1 (2026-12-24)
+
+### Fixes
+
+- Make No List in the formatting toolbar take the items out of their list.
+
 ## 1.1.0 (2026-12-21)
 
 ### Features
