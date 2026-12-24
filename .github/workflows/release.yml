@@ -163,6 +163,42 @@ jobs:
         run: |
           security delete-keychain "$SIGNING_KEYCHAIN" || true
           rm -f "$RUNNER_TEMP/signing.p12" "$SPARKLE_PRIVATE_KEY_FILE"
+  # Windows has no public channel yet: the Microsoft Store package, and the same
+  # build as a portable copy for testing, stay with the run. No job needs this
+  # one, so a Windows failure does not hold back the Mac release.
+  windows:
+    needs: tag
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.tag.outputs.sha }}
+      - uses: dtolnay/rust-toolchain@1.100.0
+      - run: python scripts/prepare-dependencies.py
+      - name: Build the Microsoft Store package
+        run: cargo xtask msix
+      - name: Flag a package that the Store would refuse
+        shell: bash
+        run: |
+          if grep -q '"placeholder": *true' packaging/windows/identity.json; then
+            echo "::warning title=Placeholder Store identity::packaging/windows/identity.json still holds placeholder values. Replace them with the identity from Partner Center before submitting this package."
+          fi
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-msix
+          path: target/microsoft-store/*.msix
+          if-no-files-found: error
+          retention-days: 30
+      # The packaged executable and the runtime libraries beside it, which run
+      # without installing the package.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-portable
+          path: |
+            target/microsoft-store/stage/markraft-app.exe
+            target/microsoft-store/stage/*.dll
+          if-no-files-found: error
+          retention-days: 30
   # Publishes the artifacts package made, so re-running it never rebuilds: a new
   # build would be signed and notarized anew and no longer match its appcast.
   publish:
