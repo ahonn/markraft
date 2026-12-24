@@ -1,3 +1,4 @@
+use super::super::{FormatMenu, Intent};
 use crate::e2e::harness::open_with;
 use gpui::{MouseButton, MouseDownEvent, MouseUpEvent, TestAppContext};
 
@@ -175,4 +176,31 @@ fn escape_hides_the_window_and_leaves_the_toolbar_up(cx: &mut TestAppContext) {
     h.keys("escape");
     assert_eq!(hidden.get(), 1, "one Escape hides the window");
     assert!(h.app.update(h.cx, |app, _| app.toolbar.shown()));
+}
+
+// "No List" is not the paragraph command: the line in a list item is already a
+// paragraph, so that command left the list as it was.
+#[gpui::test]
+fn no_list_in_the_list_menu_takes_the_item_out_of_its_list(cx: &mut TestAppContext) {
+    for source in ["- one\n- two", "1. one\n2. two", "- [ ] one\n- [ ] two"] {
+        let mut h = open_with(cx, &[("list.md", source)], |_| {});
+        h.select(3, 3);
+        h.app.update_in(h.cx, |app, window, cx| {
+            app.intent(Intent::FormatMenu(FormatMenu::List), window, cx)
+        });
+        h.cx.run_until_parked();
+        // The first row of the open menu, run as a click on it runs it.
+        h.app.update_in(h.cx, |app, window, cx| {
+            let (label, _, intent, _) = app.format_items(cx).remove(0);
+            assert_eq!(label.to_string(), "No List");
+            app.intent(intent, window, cx)
+        });
+        h.cx.run_until_parked();
+
+        let markdown = h.markdown();
+        assert!(
+            markdown.starts_with("one\n\n"),
+            "{source:?} became {markdown:?}"
+        );
+    }
 }

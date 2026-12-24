@@ -61,6 +61,8 @@ enum Intent {
     /// Whether a screenshot, a recording or a shared screen shows the note window.
     ToggleCapture,
     FormatMenu(FormatMenu),
+    /// "No List": the items under the selection leave their list.
+    LeaveList,
     Settings,
     Link,
     EditLink,
@@ -725,6 +727,13 @@ impl WorkspaceView {
                         cx,
                     )
                 });
+                self.set_panel(Panel::Editor, cx);
+                self.focus_editor(window, cx);
+            }
+            Intent::LeaveList => {
+                self.close_popover(cx);
+                self.editor()
+                    .update(cx, |e, cx| e.run_command(&doc::leave_list(), cx));
                 self.set_panel(Panel::Editor, cx);
                 self.focus_editor(window, cx);
             }

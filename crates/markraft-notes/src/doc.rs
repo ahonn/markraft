@@ -670,6 +670,13 @@ impl Block {
     }
 }
 
+/// The command behind "No List": the items the selection covers leave the list
+/// they are in, whatever its kind. [`Block::Paragraph`] does not do this, because
+/// the line in a list item is already a paragraph.
+pub fn leave_list() -> Command {
+    markraft_core::kind::chains::leave_list(types())
+}
+
 /// An inline format the user interface offers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Inline {
@@ -867,6 +874,25 @@ mod tests {
                     .clone();
             assert_eq!(to_markdown(back.doc()), "text");
         }
+    }
+
+    #[test]
+    fn leaving_a_list_takes_the_items_out_whatever_kind_of_list() {
+        let run = |state: &EditorState| {
+            markraft_core::commands::run_command(state, &leave_list())
+                .map(|done| to_markdown(done.expect("a valid transaction").state().doc()))
+        };
+        for source in ["- one\n- two", "1. one\n2. two", "- [ ] one\n- [ ] two"] {
+            let left = run(&at(&state_of(source), 0)).expect("the item leaves its list");
+            assert!(left.starts_with("one\n\n"), "{source:?} became {left:?}");
+        }
+        // A nested item moves into the list above, one level out.
+        assert_eq!(
+            run(&at(&state_of("- one\n  - two"), 1)).as_deref(),
+            Some("- one\n- two")
+        );
+        // Outside a list there is nothing to leave.
+        assert_eq!(run(&state_of("text")), None);
     }
 
     #[test]

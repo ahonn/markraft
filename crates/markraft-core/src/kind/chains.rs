@@ -1142,6 +1142,17 @@ pub fn toggle_list(
     })
 }
 
+/// Leave the list the cursor is in, whatever its kind: the items the selection
+/// covers move one level out, as [`toggle_list`] moves them when asked for the
+/// kind the list already is. Outside a list it does not apply.
+pub fn leave_list(types: &DocTypes) -> Command {
+    let types = types.clone();
+    command(move |state| {
+        let (item, _, _) = types.item_at_cursor(state)?;
+        lift_list_item(item)(state)
+    })
+}
+
 /// Turn the innermost list the cursor is in into a list of `ty` holding items
 /// of `item`, the items keeping their content and the lists nested in them
 /// keeping their kind.

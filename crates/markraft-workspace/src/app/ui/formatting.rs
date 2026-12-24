@@ -168,7 +168,11 @@ impl WorkspaceView {
                 mark("command.strikethrough", doc::Inline::Strikethrough),
             ],
             Some(FormatMenu::List) => vec![
-                block("surfaces.format.no-list", doc::Block::Paragraph),
+                (
+                    "surfaces.format.no-list",
+                    Intent::LeaveList,
+                    kind == Some(doc::Block::Paragraph),
+                ),
                 block("command.ordered-list", doc::Block::Ordered),
                 block("command.bullet-list", doc::Block::Bullet),
                 block("command.task-list", doc::Block::Task),
@@ -178,15 +182,7 @@ impl WorkspaceView {
         items
             .into_iter()
             .map(|(label, intent, active)| {
-                // "No List" is the paragraph again, but the row is about leaving the
-                // list, not about ⌘0, so it carries no hint.
-                let shortcut = if self.interaction.format_menu() == Some(FormatMenu::List)
-                    && matches!(intent, Intent::Block(doc::Block::Paragraph))
-                {
-                    ""
-                } else {
-                    super::shortcut_label(&intent)
-                };
+                let shortcut = super::shortcut_label(&intent);
                 (self.i18n.text(label), shortcut, intent, active)
             })
             .collect()
