@@ -1,0 +1,9 @@
+{
+  "_version": 1,
+  "hosted.command.move-to-trash": "Eliminar nota",
+  "hosted.dialog.trash": "Eliminar",
+  "hosted.dialog.trash-question": "¿Eliminar “%{title}”?",
+  "hosted.dialog.trash-detail": "Esta acción no se puede deshacer.",
+  "hosted.notice.trashed": "Nota eliminada",
+  "hosted.notice.trash-failed": "No se pudo eliminar la nota. Inténtalo de nuevo."
+}

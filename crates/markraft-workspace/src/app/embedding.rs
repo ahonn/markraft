@@ -27,7 +27,8 @@ impl WorkspaceView {
                 house,
                 options.preferences,
             )
-            .with_look(options.theme, options.layout),
+            .with_look(options.theme, options.layout)
+            .hide_support_commands(options.hide_support_commands),
             window,
             cx,
         );
@@ -72,7 +73,8 @@ impl WorkspaceView {
                 house,
                 options.preferences,
             )
-            .with_look(options.theme, options.layout),
+            .with_look(options.theme, options.layout)
+            .hide_support_commands(options.hide_support_commands),
             window,
             cx,
         );

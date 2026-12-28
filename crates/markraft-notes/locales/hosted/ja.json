@@ -1,0 +1,9 @@
+{
+  "_version": 1,
+  "hosted.command.move-to-trash": "ノートを削除",
+  "hosted.dialog.trash": "削除",
+  "hosted.dialog.trash-question": "“%{title}”を削除しますか？",
+  "hosted.dialog.trash-detail": "この操作は取り消せません。",
+  "hosted.notice.trashed": "ノートを削除しました",
+  "hosted.notice.trash-failed": "ノートを削除できませんでした。もう一度お試しください。"
+}

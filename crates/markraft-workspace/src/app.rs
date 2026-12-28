@@ -144,6 +144,7 @@ pub struct WorkspaceView {
     /// A host owns the window and the settings. The view then leaves the window's
     /// title, size and focus alone and keeps no settings file.
     embedded: bool,
+    hide_support_commands: bool,
     file_access: crate::file_access::FileAccess,
     platform: Option<Platform>,
     updater: Updater,
@@ -281,6 +282,7 @@ pub(crate) struct Parts {
     services: Services,
     theme: Option<crate::WorkspaceTheme>,
     layout: crate::WorkspaceLayout,
+    hide_support_commands: bool,
 }
 impl Parts {
     /// The parts of the standalone application's view over a Markdown folder.
@@ -309,6 +311,7 @@ impl Parts {
             services,
             theme: None,
             layout: Default::default(),
+            hide_support_commands: false,
         }
     }
     /// The parts of a view in a host's window. The host keeps the preferences.
@@ -330,6 +333,7 @@ impl Parts {
             services: Services::Embedded,
             theme: None,
             layout: Default::default(),
+            hide_support_commands: false,
         }
     }
     pub(in crate::app) fn with_look(
@@ -339,6 +343,10 @@ impl Parts {
     ) -> Self {
         self.theme = theme;
         self.layout = layout;
+        self
+    }
+    pub(in crate::app) fn hide_support_commands(mut self, hide: bool) -> Self {
+        self.hide_support_commands = hide;
         self
     }
     /// Show `error`, found on the way to the first window, once the view is up.
@@ -361,6 +369,7 @@ impl WorkspaceView {
             services,
             theme,
             layout,
+            hide_support_commands,
         } = parts;
         let (platform, updater, instance, embedded): (_, Updater, Instance, _) = match services {
             Services::Embedded => (
@@ -376,7 +385,12 @@ impl WorkspaceView {
             } => (platform, updater, instance, false),
         };
         let path = path.map(|path| path.canonicalize().unwrap_or(path));
-        let i18n = crate::locale::I18n::for_preference(&preferences.editor.language);
+        let hosted = notes
+            .persistence
+            .as_ref()
+            .is_some_and(|persistence| !persistence.file_backed());
+        let i18n = crate::locale::I18n::for_preference(&preferences.editor.language)
+            .for_hosted_notes(hosted);
 
         let dark = preferences.editor.dark_mode.unwrap_or(matches!(
             window.appearance(),
@@ -490,6 +504,7 @@ impl WorkspaceView {
             settings,
             state_directory,
             embedded,
+            hide_support_commands,
             file_access: Default::default(),
             platform,
             updater,
@@ -1710,7 +1725,8 @@ impl WorkspaceView {
                 this.delete_note(window, cx);
             }
         };
-        if !self.preferences.editor.confirm_delete {
+        // A record goes for good. Only a file has the Trash behind it.
+        if !self.preferences.editor.confirm_delete && self.backing().has_folder() {
             trash(self, window, cx);
             return;
         }
@@ -1724,7 +1740,7 @@ impl WorkspaceView {
             &self
                 .i18n
                 .text_with("dialog.trash-question", &[("title", &title)]),
-            None,
+            self.i18n.hosted_text("dialog.trash-detail").as_deref(),
             &[
                 self.i18n.text("dialog.cancel").as_str(),
                 self.i18n.text("dialog.trash").as_str(),
@@ -2447,6 +2463,10 @@ impl WorkspaceView {
     /// Opening a folder puts every other note away, so it is a question rather than
     /// something a stray drop can do on its own.
     fn confirm_folder(&mut self, folder: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.backing().has_folder() {
+            self.open_folder(folder, window, cx);
+            return;
+        }
         let name = folder
             .file_name()
             .map(|name| name.to_string_lossy().into_owned())

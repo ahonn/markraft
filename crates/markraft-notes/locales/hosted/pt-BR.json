@@ -1,0 +1,9 @@
+{
+  "_version": 1,
+  "hosted.command.move-to-trash": "Apagar Nota",
+  "hosted.dialog.trash": "Apagar",
+  "hosted.dialog.trash-question": "Apagar “%{title}”?",
+  "hosted.dialog.trash-detail": "Esta ação não pode ser desfeita.",
+  "hosted.notice.trashed": "Nota apagada",
+  "hosted.notice.trash-failed": "Não foi possível apagar a nota. Tente novamente."
+}

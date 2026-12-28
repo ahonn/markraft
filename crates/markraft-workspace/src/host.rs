@@ -13,6 +13,10 @@ pub struct WorkspaceOptions {
     /// and of the preference between the two.
     pub theme: Option<crate::WorkspaceTheme>,
     pub layout: crate::WorkspaceLayout,
+    /// Leaves out the commands that report an issue, copy debug information and
+    /// show the logs, for a host that does not answer `WorkspaceEvent::ReportIssue`
+    /// and `WorkspaceEvent::RevealLogs`.
+    pub hide_support_commands: bool,
 }
 #[derive(Clone)]
 #[non_exhaustive]

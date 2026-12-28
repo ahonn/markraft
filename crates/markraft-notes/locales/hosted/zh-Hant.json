@@ -1,0 +1,9 @@
+{
+  "_version": 1,
+  "hosted.command.move-to-trash": "刪除筆記",
+  "hosted.dialog.trash": "刪除",
+  "hosted.dialog.trash-question": "要刪除「%{title}」嗎？",
+  "hosted.dialog.trash-detail": "此操作無法還原。",
+  "hosted.notice.trashed": "筆記已刪除",
+  "hosted.notice.trash-failed": "無法刪除筆記。請再試一次。"
+}

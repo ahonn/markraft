@@ -1,0 +1,9 @@
+{
+  "_version": 1,
+  "hosted.command.move-to-trash": "Notiz löschen",
+  "hosted.dialog.trash": "Löschen",
+  "hosted.dialog.trash-question": "„%{title}“ löschen?",
+  "hosted.dialog.trash-detail": "Dies kann nicht rückgängig gemacht werden.",
+  "hosted.notice.trashed": "Notiz gelöscht",
+  "hosted.notice.trash-failed": "Die Notiz konnte nicht gelöscht werden. Versuche es erneut."
+}

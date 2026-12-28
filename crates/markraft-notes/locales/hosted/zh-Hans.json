@@ -1,0 +1,9 @@
+{
+  "_version": 1,
+  "hosted.command.move-to-trash": "删除笔记",
+  "hosted.dialog.trash": "删除",
+  "hosted.dialog.trash-question": "要删除“%{title}”吗？",
+  "hosted.dialog.trash-detail": "此操作无法撤销。",
+  "hosted.notice.trashed": "笔记已删除",
+  "hosted.notice.trash-failed": "无法删除笔记。请再试一次。"
+}

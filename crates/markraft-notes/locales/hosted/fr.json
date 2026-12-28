@@ -1,0 +1,9 @@
+{
+  "_version": 1,
+  "hosted.command.move-to-trash": "Supprimer la note",
+  "hosted.dialog.trash": "Supprimer",
+  "hosted.dialog.trash-question": "Supprimer « %{title} » ?",
+  "hosted.dialog.trash-detail": "Cette action est irréversible.",
+  "hosted.notice.trashed": "Note supprimée",
+  "hosted.notice.trash-failed": "Impossible de supprimer la note. Réessayez."
+}

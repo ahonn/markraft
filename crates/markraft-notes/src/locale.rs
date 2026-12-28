@@ -159,6 +159,7 @@ pub struct I18n {
     // An immutable compiled catalog, shared by all normal application instances.
     // Tests can use a separate catalog without registering fixture languages.
     catalog: fn(&str, &str) -> String,
+    hosted: bool,
 }
 
 impl I18n {
@@ -168,6 +169,7 @@ impl I18n {
         Self {
             locale: locale.to_owned(),
             catalog: fixtures::text,
+            hosted: false,
         }
     }
 
@@ -175,6 +177,7 @@ impl I18n {
         Self {
             locale: "en".to_owned(),
             catalog: catalog::text,
+            hosted: false,
         }
     }
 
@@ -192,6 +195,7 @@ impl I18n {
         Self {
             locale,
             catalog: catalog::text,
+            hosted: false,
         }
     }
 
@@ -199,8 +203,30 @@ impl I18n {
         &self.locale
     }
 
+    /// The wording for notes that a host keeps in storage of its own. There, no
+    /// note is a file, nothing goes to the Trash, and the application around the
+    /// workspace has another name.
+    pub fn for_hosted_notes(mut self, hosted: bool) -> Self {
+        self.hosted = hosted;
+        self
+    }
+
+    /// What only the hosted wording says, or says differently. English has all of
+    /// it. Another language keeps its ordinary message where it has none, which is
+    /// better than one in English.
+    pub fn hosted_text(&self, key: &str) -> Option<String> {
+        if !self.hosted {
+            return None;
+        }
+        let key = format!("hosted.{key}");
+        let text = (self.catalog)(self.locale(), &key);
+        let missing = text == key || (self.locale != "en" && text == (self.catalog)("en", &key));
+        (!missing).then_some(text)
+    }
+
     pub fn text(&self, key: &str) -> String {
-        (self.catalog)(self.locale(), key)
+        self.hosted_text(key)
+            .unwrap_or_else(|| (self.catalog)(self.locale(), key))
     }
 
     /// Values are inserted once by rust-i18n, so user text containing `%{name}`
@@ -441,5 +467,140 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// What notes in a host's storage never show: the parts of the standalone
+    /// application, and what needs a folder of notes.
+    const NOT_HOSTED: &[&str] = &[
+        "asset.folder-unavailable",
+        "asset.inside-folder",
+        "asset.outside-folder",
+        "chrome.choose-folder",
+        "chrome.default-folder",
+        "chrome.open-explanation",
+        "chrome.reveal",
+        "chrome.show-folder",
+        "command.open-folder",
+        "command.reveal-note-in-finder",
+        "command.show-folder-in-finder",
+        "command.show-logs-in-finder",
+        "command.switch-folder",
+        "dialog.choose-folder-access",
+        "dialog.daily-folder",
+        "dialog.file-folder-access",
+        "dialog.image-folder",
+        "dialog.new-folder",
+        "dialog.switch-detail",
+        "dialog.use-folder",
+        "error.bundle-not-found",
+        "error.crash-notice",
+        "error.file-parent-folder",
+        "error.folder-locked",
+        "error.folder-settings-reset",
+        "error.folder-settings-save",
+        "error.install-for-login",
+        "error.instance-unresponsive",
+        "error.invalid-bounds",
+        "error.login-approval",
+        "error.login-approval-windows",
+        "error.login-disable",
+        "error.login-enable",
+        "error.menu-bar-unavailable",
+        "error.native-window-control",
+        "error.new-note-outside",
+        "error.newer-folder",
+        "error.obsidian-vault-folder",
+        "error.path-outside",
+        "error.relaunch-link",
+        "error.settings-is-folder",
+        "error.settings-outside-folder",
+        "error.shortcut-duplicate",
+        "error.shortcut-invalid",
+        "error.shortcut-release",
+        "error.trash-unavailable",
+        "menu.quit",
+        "notice.choose-inside-folder",
+        "notice.choose-markdown-inside",
+        "notice.folder-before-files",
+        "notice.folder-changed",
+        "notice.folder-daily",
+        "notice.folder-image-location",
+        "notice.folder-new-location",
+        "notice.home-unavailable",
+        "notice.open-folder-save",
+        "settings.assets-beside-note",
+        "settings.choose-folder",
+        "settings.confirm-delete",
+        "settings.menu-bar-icon-help",
+        "settings.notes-folder",
+        "settings.show-in-finder",
+        "settings.tray-icon-help",
+    ];
+
+    #[test]
+    fn hosted_wording_names_neither_the_application_nor_the_trash() {
+        let mut messages = BTreeMap::new();
+        read_messages(
+            &Path::new(env!("CARGO_MANIFEST_DIR")).join("locales"),
+            &mut messages,
+        );
+        let english = &messages["en"];
+        let hosted = I18n::english().for_hosted_notes(true);
+        let mut foreign = Vec::new();
+        for (key, ordinary) in english {
+            if let Some(replaced) = key.strip_prefix("hosted.") {
+                // The question about a deletion has no detail elsewhere.
+                if let Some(source) = english.get(replaced) {
+                    assert_eq!(placeholders(ordinary), placeholders(source), "{key}");
+                } else {
+                    assert_eq!(replaced, "dialog.trash-detail", "nothing to replace");
+                }
+                continue;
+            }
+            let text = hosted.text(key);
+            let strange = ["Markraft", "Trash", "Finder", "disk", "folder", "Folder"]
+                .iter()
+                .any(|word| text.contains(word));
+            if strange != NOT_HOSTED.contains(&key.as_str()) {
+                foreign.push(format!("{key}: {text}"));
+            }
+        }
+        assert!(foreign.is_empty(), "{foreign:#?}");
+        assert_eq!(I18n::english().text("dialog.trash"), "Move to Trash");
+    }
+
+    /// A deletion that is final must not promise the Trash in any language.
+    #[test]
+    fn every_language_says_that_a_hosted_note_is_deleted() {
+        for language in available_languages() {
+            let preference = LanguagePreference::Locale(language.id.clone());
+            let ordinary = I18n::for_preference(&preference);
+            let hosted = ordinary.clone().for_hosted_notes(true);
+            for key in [
+                "command.move-to-trash",
+                "dialog.trash",
+                "dialog.trash-question",
+                "notice.trashed",
+                "notice.trash-failed",
+            ] {
+                assert!(hosted.hosted_text(key).is_some(), "{}:{key}", language.id);
+                assert!(ordinary.hosted_text(key).is_none());
+                assert_ne!(
+                    hosted.text(key),
+                    ordinary.text(key),
+                    "{}:{key}",
+                    language.id
+                );
+            }
+            assert!(hosted.hosted_text("dialog.trash-detail").is_some());
+        }
+        let german = I18n::for_preference(&LanguagePreference::Locale("de".into()));
+        assert_eq!(
+            german
+                .clone()
+                .for_hosted_notes(true)
+                .text("notice.reloading"),
+            german.text("notice.reloading")
+        );
     }
 }

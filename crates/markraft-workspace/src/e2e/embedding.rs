@@ -367,3 +367,63 @@ fn a_host_changes_the_theme_of_a_workspace_on_screen(cx: &mut TestAppContext) {
     set(&mut h, None);
     assert!(close(ground(&mut h), light.background));
 }
+
+/// Notes in a host's storage have no Trash, so the words and the question say so
+/// whatever the preference is.
+#[gpui::test]
+fn a_hosted_note_is_deleted_and_not_moved_to_the_trash(cx: &mut gpui::TestAppContext) {
+    use markraft_notes::memory::MemoryBackend;
+    let backend = MemoryBackend::default();
+    backend.seed(Some("Groceries"), "milk");
+    let mut options = crate::WorkspaceOptions::default();
+    options.preferences.confirm_delete = false;
+    options.preferences.language = crate::locale::LanguagePreference::Locale("en".into());
+    options.hide_support_commands = true;
+    let mut h = crate::e2e::harness::open_backend_with(cx, Box::new(backend.clone()), options);
+
+    for query in ["delete note", "trash"] {
+        h.keys("cmd-k");
+        h.type_text(query);
+        let labels = h
+            .app
+            .update(h.cx, |app, cx| app.test_action_labels(cx))
+            .unwrap();
+        assert_eq!(labels, ["Delete Note"], "{query}");
+        h.keys("escape");
+    }
+    h.keys("cmd-k");
+    let labels = h
+        .app
+        .update(h.cx, |app, cx| app.test_action_labels(cx))
+        .unwrap();
+    for label in &labels {
+        assert!(
+            !label.contains("Finder") && !label.contains("Markraft"),
+            "{label}"
+        );
+    }
+    assert!(
+        !labels.contains(&"Report an Issue…".to_owned()),
+        "{labels:?}"
+    );
+
+    h.type_text("delete note");
+    h.keys("enter");
+    assert_eq!(
+        h.cx.pending_prompt(),
+        Some((
+            "Delete “Groceries”?".into(),
+            "This cannot be undone.".into()
+        ))
+    );
+    assert_eq!(backend.notes().len(), 1);
+    h.cx.simulate_prompt_answer("Delete");
+    h.wait_for_io();
+    assert!(backend.notes().iter().all(|note| note.markdown != "milk"));
+    assert!(
+        h.app
+            .update(h.cx, |app, _| app.test_notice())
+            .unwrap()
+            .contains("Note deleted")
+    );
+}

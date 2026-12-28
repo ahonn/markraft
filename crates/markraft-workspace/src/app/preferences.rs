@@ -40,7 +40,8 @@ impl WorkspaceView {
         let now = self.preferences.clone();
         if before.editor.language != now.editor.language {
             self.apply_locale(
-                crate::locale::I18n::for_preference(&now.editor.language),
+                crate::locale::I18n::for_preference(&now.editor.language)
+                    .for_hosted_notes(!self.backing().has_folder()),
                 cx,
             );
         }

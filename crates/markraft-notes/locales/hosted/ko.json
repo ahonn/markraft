@@ -1,0 +1,9 @@
+{
+  "_version": 1,
+  "hosted.command.move-to-trash": "노트 삭제",
+  "hosted.dialog.trash": "삭제",
+  "hosted.dialog.trash-question": "‘%{title}’을(를) 삭제하겠습니까?",
+  "hosted.dialog.trash-detail": "이 동작은 실행 취소할 수 없습니다.",
+  "hosted.notice.trashed": "노트 삭제됨",
+  "hosted.notice.trash-failed": "노트를 삭제할 수 없습니다. 다시 시도하십시오."
+}

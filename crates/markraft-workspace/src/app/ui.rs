@@ -2189,6 +2189,14 @@ impl WorkspaceView {
                     .slash(14, SlashEffect::Host),
             );
         }
+        if self.hide_support_commands {
+            items.retain(|command| {
+                !matches!(
+                    command.intent,
+                    Some(Intent::ReportIssue | Intent::CopyDebugInfo | Intent::RevealLogs)
+                )
+            });
+        }
         items.extend([Command::new(
             "delete-note",
             "command.move-to-trash",

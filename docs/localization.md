@@ -61,6 +61,17 @@ Dates use translated templates and month labels. Counts use explicit
 singular and plural keys. Interpolation does not provide general CLDR plural rules.
 Regional date and number formatting is separate from UI language selection.
 
+## Notes that a host stores
+
+A host can keep the notes in storage of its own. There a note is not a file,
+nothing goes to the Trash, and the application has another name. For these
+workspaces `hosted/en.json` replaces a message: `hosted.<key>` takes the place of
+`<key>`. When you add a message that names Markraft, a folder, a disk, Finder or
+the Trash, add its hosted wording, or list the key in the test in `locale.rs` if
+such a workspace never shows it. Every language needs the messages about a
+deletion, because a hosted note is gone for good. The other hosted messages are
+in English only, and another language shows its ordinary message.
+
 ## Language changes
 
 The saved preference is `"system"` or a language tag. Foundation matches it against
