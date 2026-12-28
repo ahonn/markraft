@@ -142,7 +142,7 @@ impl Palette {
                 rgb(0xffffff).into()
             },
             field_border: ink.alpha(if dark { 0.18 } else { 0.16 }),
-            scrollbar: crate::app::ui::tokens::scrollbar_color(dark),
+            scrollbar: crate::look::Chrome::preset(dark).scrollbar,
         }
     }
 }

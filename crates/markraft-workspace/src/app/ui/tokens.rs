@@ -4,50 +4,17 @@
 
 use super::*;
 
-/// Rectangular floating surfaces: the panel card, the two menus and the file status
-/// card. The link pill is a capsule around one line of controls and keeps the radius
-/// its height gives it.
-pub(super) const POPOVER_RADIUS: Pixels = px(12.);
-/// One list row: the format menu, the language menu. A ⌘K row is taller, a Browse row
-/// carries a title and a line of metadata, and the Settings window's menus have their
-/// own metrics, so each has a height of its own.
-pub(super) const ROW_HEIGHT: Pixels = px(32.);
-pub(super) const ROW_RADIUS: Pixels = px(6.);
-
 /// A keycap, as the editor's completion menu draws it.
 const KEYCAP_WIDTH: Pixels = px(17.);
 const KEYCAP_HEIGHT: Pixels = px(18.);
 const KEYCAP_RADIUS: Pixels = px(5.);
 
-/// Secondary text. Dark enough to stay legible on both surface colors, the light
-/// panel included.
-pub(super) fn muted(dark: bool) -> Hsla {
-    if dark { rgb(0x93959d) } else { rgb(0x66696f) }.into()
-}
-
-/// The hairline around a surface or a control.
-pub(super) fn border_color(dark: bool) -> Hsla {
-    if dark { rgb(0x383a40) } else { rgb(0xdcdcdc) }.into()
-}
-
-/// The one shadow a floating surface casts, so a menu and a panel sit at the same
-/// height above the note.
-pub(super) fn popover_shadow() -> Vec<BoxShadow> {
-    vec![BoxShadow {
-        color: rgba(0x00000030).into(),
-        offset: point(px(0.), px(6.)),
-        blur_radius: px(24.),
-        spread_radius: px(0.),
-        inset: false,
-    }]
-}
-
-/// The keys of a shortcut hint. It takes `dark` rather than the app, so the tooltip
-/// view, which owns no palette, draws the same caps as the panels.
+/// The keys of a shortcut hint. It takes the colours rather than the app, so the
+/// tooltip view, which owns no palette, draws the same caps as the panels.
 ///
 /// Mac labels are one glyph per key (`⌘N`). Windows labels name the key
 /// (`Ctrl+N`), so those split on `+` and each cap grows to fit the word.
-pub(super) fn keycaps(hint: &str, dark: bool) -> Div {
+pub(super) fn keycaps(hint: &str, chrome: Chrome) -> Div {
     let keys: Vec<String> = if hint.contains('+') {
         hint.split('+')
             .filter(|part| !part.is_empty())
@@ -67,15 +34,11 @@ pub(super) fn keycaps(hint: &str, dark: bool) -> Div {
                 .items_center()
                 .justify_center()
                 .rounded(KEYCAP_RADIUS)
-                .bg(if dark {
-                    rgba(0xffffff05)
-                } else {
-                    rgba(0xffffff20)
-                })
+                .bg(chrome.keycap)
                 .border_1()
-                .border_color(border_color(dark))
+                .border_color(chrome.border)
                 .text_size(px(11.))
-                .text_color(muted(dark));
+                .text_color(chrome.muted);
             cap = if wide {
                 cap.min_w(KEYCAP_WIDTH).px(px(4.))
             } else {
@@ -94,16 +57,6 @@ pub(in crate::app) fn playback(reduce_motion: bool) -> SpringPlayback {
     }
 }
 
-/// A scrollbar's thumb, as the editor draws the note's.
-pub(super) fn scrollbar_color(dark: bool) -> Hsla {
-    if dark {
-        rgba(0xffffff4d)
-    } else {
-        rgba(0x00000047)
-    }
-    .into()
-}
-
 /// The right padding of a list that scrolls `handle` and pads its rows by `padding`:
 /// room for the thumb while the list overflows, so the thumb covers no row.
 pub(super) fn thumb_lane(padding: Pixels, handle: &ScrollHandle) -> Pixels {
@@ -111,6 +64,18 @@ pub(super) fn thumb_lane(padding: Pixels, handle: &ScrollHandle) -> Pixels {
 }
 
 impl WorkspaceView {
+    /// The one shadow a floating surface casts, so a menu and a panel sit at the same
+    /// height above the note.
+    pub(super) fn popover_shadow(&self) -> Vec<BoxShadow> {
+        vec![BoxShadow {
+            color: self.look.chrome.shadow,
+            offset: point(px(0.), px(6.)),
+            blur_radius: px(24.),
+            spread_radius: px(0.),
+            inset: false,
+        }]
+    }
+
     /// Fill the rest of a panel with `contents`, which scrolls `handle`, and show how
     /// much of it is on screen.
     pub(super) fn scroll_area(
@@ -131,6 +96,6 @@ impl WorkspaceView {
     /// The scrollbar of a scroller that tracks `handle`. It goes after that scroller,
     /// in the same parent.
     pub(super) fn scrollbar(&self, id: &'static str, handle: &ScrollHandle) -> Scrollbar {
-        Scrollbar::new(id, handle, scrollbar_color(self.dark))
+        Scrollbar::new(id, handle, self.look.chrome.scrollbar)
     }
 }

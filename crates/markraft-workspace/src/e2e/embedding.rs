@@ -1,7 +1,7 @@
 //! Public integration contracts exercised without standalone process services.
 use super::harness::open;
 use crate::{WorkspaceOptions, WorkspaceView};
-use gpui::{AppContext, TestAppContext};
+use gpui::{AppContext, TestAppContext, px};
 use std::{cell::RefCell, rc::Rc};
 
 #[gpui::test]
@@ -283,4 +283,87 @@ fn database_daily_notes_use_a_stable_logical_key(cx: &mut TestAppContext) {
         .find(|note| note.logical_key.as_deref() == Some(&expected))
         .unwrap();
     assert_eq!(daily.id, markraft_notes::NoteId::for_logical_key(&expected));
+}
+
+fn seeded(notes: &[(&str, &str)]) -> Box<markraft_notes::memory::MemoryBackend> {
+    let backend = markraft_notes::memory::MemoryBackend::default();
+    for (title, text) in notes {
+        backend.seed(Some(title), text);
+    }
+    Box::new(backend)
+}
+
+#[gpui::test]
+fn the_inset_layout_keeps_the_note_and_the_panels_off_the_controls(cx: &mut TestAppContext) {
+    let options = WorkspaceOptions {
+        layout: crate::WorkspaceLayout::Inset,
+        ..Default::default()
+    };
+    let backend = seeded(&[("One", "Apples"), ("Two", "Pears"), ("Three", "Plums")]);
+    let mut h = super::harness::open_backend_with(cx, backend, options);
+    let window = h.cx.update(|window, _| window.bounds().size);
+    let note = h.cx.debug_bounds("note").unwrap();
+    assert_eq!(note.top(), px(54.));
+    assert_eq!(note.bottom(), window.height - px(46.));
+    assert_eq!((note.left(), note.right()), (px(8.), window.width - px(8.)));
+
+    h.keys("cmd-p");
+    let panel = h.cx.debug_bounds("notes-overlay").unwrap();
+    assert_eq!(panel.right(), window.width - px(12.));
+    // A search field, three rows of one line, and the borders.
+    assert_eq!(panel.size.height, px(44. + 3. * 34. + 8. + 2.));
+
+    // A note found by what it says takes a second line to say it.
+    h.type_text("Pears");
+    let panel = h.cx.debug_bounds("notes-overlay").unwrap();
+    assert_eq!(panel.size.height, px(44. + 52. + 8. + 2.));
+    h.keys("enter");
+    h.wait_for_io();
+    assert_eq!(h.markdown(), "Pears");
+}
+
+#[gpui::test]
+fn the_floating_layout_gives_the_note_the_whole_window(cx: &mut TestAppContext) {
+    let backend = seeded(&[("One", "Apples")]);
+    let h = super::harness::open_backend_with(cx, backend, WorkspaceOptions::default());
+    let window = h.cx.update(|window, _| window.bounds().size);
+    assert_eq!(h.cx.debug_bounds("note").unwrap().size, window);
+}
+
+#[gpui::test]
+fn a_host_changes_the_theme_of_a_workspace_on_screen(cx: &mut TestAppContext) {
+    let mut theme = crate::WorkspaceTheme::dark();
+    theme.window = gpui::rgb(0x102030).into();
+    theme.background = theme.window;
+    let mut options = WorkspaceOptions {
+        theme: Some(theme),
+        ..Default::default()
+    };
+    // The host's theme stands above the preference.
+    options.preferences.dark_mode = Some(false);
+    let mut h = super::harness::open_backend_with(cx, seeded(&[("One", "Apples")]), options);
+    let ground = |h: &mut super::harness::Harness| {
+        h.app.read_with(h.cx, |view, cx| {
+            view.active_editor().read(cx).style().background
+        })
+    };
+    let close = |a: gpui::Hsla, b: gpui::Hsla| {
+        let (a, b) = (gpui::Rgba::from(a), gpui::Rgba::from(b));
+        (a.r - b.r).abs() + (a.g - b.g).abs() + (a.b - b.b).abs() < 0.01
+    };
+    assert!(close(ground(&mut h), theme.background));
+
+    let light = crate::WorkspaceTheme::light();
+    let set = |h: &mut super::harness::Harness, theme| {
+        h.cx.update(|window, cx| {
+            h.app
+                .update(cx, |view, cx| view.set_theme(theme, window, cx))
+        })
+    };
+    set(&mut h, Some(light));
+    assert!(close(ground(&mut h), light.background));
+    assert_eq!(h.markdown(), "Apples");
+
+    set(&mut h, None);
+    assert!(close(ground(&mut h), light.background));
 }

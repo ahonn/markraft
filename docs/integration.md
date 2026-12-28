@@ -25,11 +25,22 @@ The state directory contains component recovery and workspace data.
 For a custom backend, pass the backend to the workspace constructor.
 Database notes do not need a Markdown directory or a fabricated file path.
 
-`WorkspaceOptions` holds only the cache directory and the editor preferences.
+`WorkspaceOptions` holds the cache directory, the editor preferences, the theme, and the layout.
 The preferences are an `EditorPreferences`: how notes read, how Markdown is written and what the editor does as the person types.
 The settings of the standalone application's own window, such as its shortcuts and its position, are not part of it.
 Start from `WorkspaceOptions::default()` and set the fields that the host needs.
 A later release can add fields to the options and to the preferences.
+
+Set `theme` when the host's windows have colours of their own.
+Start from `WorkspaceTheme::light()` or `WorkspaceTheme::dark()` and set the fields that the host has a colour for.
+The theme takes the place of the dark mode preference.
+The workspace does not correct the contrast between the colours that it receives.
+Call `set_theme()` to change the colours of a workspace that is on screen.
+
+`WorkspaceLayout::Floating` is the default: the note fills the window and the controls float over it.
+`WorkspaceLayout::Inset` draws the note as a rounded panel, with the controls above and below it.
+Both layouts draw in the title band, so give the workspace the whole window with a transparent title bar.
+Pass `--theme light` or `--theme dark` to the [workspace consumer](../examples/integration/workspace-host/src/main.rs) to see a themed inset workspace.
 
 The cache directory contains replaceable component data.
 Keep host preferences separate from component state.

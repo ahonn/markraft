@@ -45,6 +45,8 @@ define_icons! {
     Notes => "magnifyingglass",
     // Actions (⌘K): macOS “more” rather than the ⌘ key glyph.
     Command => "ellipsis.circle",
+    // The same, where the button already stands on a ground of its own.
+    More => "ellipsis",
     // Format toolbar: brush when closed; circled x when open (no paintbrush.circle in SF Symbols).
     Text => "paintbrush",
     Close => "xmark.circle",

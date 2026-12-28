@@ -27,8 +27,10 @@ use slash::{Command, SlashEffect};
 use table::TableEdit;
 pub(in crate::app) use text_checking::CheckTrigger;
 pub(in crate::app) use tokens::playback;
-use tokens::{POPOVER_RADIUS, ROW_HEIGHT, ROW_RADIUS, keycaps, popover_shadow, thumb_lane};
+use tokens::{keycaps, thumb_lane};
 
+/// The tallest the Browse and Actions panels grow.
+const PANEL_HEIGHT: Pixels = px(420.);
 /// The find bar's square buttons and its push buttons.
 const FIND_BUTTON: f32 = 22.;
 /// The bar's inner margin on either side of its rows.
@@ -329,7 +331,6 @@ struct Caret {
 /// Soft fade for the format toolbar and its toggle glyphs — a touch slower than the
 /// title chrome, still under a beat.
 const FORMAT_SPRING: SpringConfig = SpringConfig::new(800., 55., 1.);
-const ACTION_ROW_HEIGHT: Pixels = px(36.);
 
 /// A stored timestamp read on this Mac's clock. Notes carry UTC; a date label has to be
 /// the one on the user's calendar, so both ends of a comparison are shifted before they
@@ -761,54 +762,6 @@ impl WorkspaceView {
             }
         }
     }
-    /// What a destructive control is written in: deleting a note, taking a table away,
-    /// and a file status that needs attention.
-    fn danger(&self) -> Hsla {
-        if self.dark {
-            rgb(0xf18a8a)
-        } else {
-            rgb(0xc44d4d)
-        }
-        .into()
-    }
-    fn muted(&self) -> Hsla {
-        tokens::muted(self.dark)
-    }
-    fn hover_color(&self) -> Hsla {
-        if self.dark {
-            rgb(0x36373a)
-        } else {
-            rgb(0xeaeaea)
-        }
-        .into()
-    }
-    fn selected_color(&self) -> Hsla {
-        if self.dark {
-            rgb(0x414246)
-        } else {
-            rgb(0xe2e2e2)
-        }
-        .into()
-    }
-    fn pressed_color(&self) -> Hsla {
-        if self.dark {
-            rgb(0x505156)
-        } else {
-            rgb(0xd5d5d5)
-        }
-        .into()
-    }
-    fn control_text(&self) -> Hsla {
-        if self.dark {
-            rgb(0xe6e6e8)
-        } else {
-            rgb(0x272727)
-        }
-        .into()
-    }
-    fn border_color(&self) -> Hsla {
-        tokens::border_color(self.dark)
-    }
     fn button(
         &self,
         id: impl Into<SharedString>,
@@ -816,7 +769,7 @@ impl WorkspaceView {
         intent: Intent,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
-        self.button_with_hover(id, label, intent, self.hover_color(), cx)
+        self.button_with_hover(id, label, intent, self.look.chrome.hover, cx)
     }
     /// GPUI accepts a single hover style per element, so callers that need a
     /// different hover fill choose it here instead of chaining another `.hover`.
@@ -842,24 +795,19 @@ impl WorkspaceView {
             .rounded(px(6.))
             .cursor_pointer()
             .text_size(px(13.))
-            .text_color(self.muted())
+            .text_color(self.look.chrome.muted)
             .hover(move |s| s.bg(hover))
-            .active(|s| s.bg(self.pressed_color()).text_color(self.control_text()))
+            .active(|s| {
+                s.bg(self.look.chrome.pressed)
+                    .text_color(self.look.chrome.text)
+            })
             .on_click(
                 cx.listener(move |this, _, window, cx| this.intent(intent.clone(), window, cx)),
             )
             .child(label)
     }
-    fn surface_color(&self) -> Hsla {
-        if self.dark {
-            rgb(0x2e2f33)
-        } else {
-            rgb(0xf8f8f8)
-        }
-        .into()
-    }
     fn shortcut(&self, hint: &str) -> Div {
-        keycaps(hint, self.dark)
+        keycaps(hint, self.look.chrome)
     }
     fn icon_button(
         &self,
@@ -883,17 +831,17 @@ impl WorkspaceView {
         let hover = if chrome {
             self.chrome_fill(0.05)
         } else {
-            self.hover_color()
+            self.look.chrome.hover
         };
         let pressed = if chrome {
             self.chrome_fill(0.10)
         } else {
-            self.pressed_color()
+            self.look.chrome.pressed
         };
         let selected = if chrome {
             pressed
         } else {
-            self.selected_color()
+            self.look.chrome.selected
         };
         let icon_size = if chrome && !matches!(intent, Intent::ToggleFormatToolbar) {
             20.
@@ -984,9 +932,9 @@ impl WorkspaceView {
     /// Toolbar icons recede while another application is active.
     pub(super) fn chrome_icon_color(&self) -> Hsla {
         if self.presence.window_active() {
-            self.control_text()
+            self.look.chrome.text
         } else {
-            self.muted()
+            self.look.chrome.muted
         }
     }
     /// Tooltip builder; a label may carry a shortcut after " · ".
@@ -994,12 +942,14 @@ impl WorkspaceView {
         &self,
         label: impl Into<SharedString>,
     ) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
-        let dark = self.dark;
+        let chrome = self.look.chrome;
+        let radius = self.look.frame.row_radius;
         let label = label.into();
         move |_, cx| {
             cx.new(|_| Hint {
                 label: label.clone(),
-                dark,
+                chrome,
+                radius,
             })
             .into()
         }
@@ -1024,9 +974,9 @@ impl WorkspaceView {
                 )
         );
         let ink = if destructive {
-            self.danger()
+            self.look.chrome.danger
         } else {
-            self.control_text()
+            self.look.chrome.text
         };
         div()
             .id(id)
@@ -1035,13 +985,13 @@ impl WorkspaceView {
             .flex()
             .items_center()
             .gap(px(8.))
-            .h(ROW_HEIGHT)
+            .h(self.look.frame.row_height)
             .px_2()
-            .rounded(ROW_RADIUS)
+            .rounded(self.look.frame.row_radius)
             .cursor_pointer()
             .text_size(px(13.))
             .text_color(ink)
-            .active(|s| s.bg(self.pressed_color()))
+            .active(|s| s.bg(self.look.chrome.pressed))
             .on_click(
                 cx.listener(move |this, _, window, cx| this.intent(intent.clone(), window, cx)),
             )
@@ -1049,11 +999,34 @@ impl WorkspaceView {
             .child(div().flex_1().min_w_0().truncate().child(label))
             // The `:` command vim users know it by, quieter than the shortcut beside it.
             .when_some(ex, |s, ex| {
-                s.child(div().text_size(px(12.)).text_color(self.muted()).child(ex))
+                s.child(
+                    div()
+                        .text_size(px(12.))
+                        .text_color(self.look.chrome.muted)
+                        .child(ex),
+                )
             })
             .child(self.shortcut(hint))
     }
     fn search_field(&self, cx: &mut Context<Self>) -> Div {
+        if self.look.inset() {
+            return div()
+                .h(px(44.))
+                .flex_shrink_0()
+                .pt(px(8.))
+                .px(px(18.))
+                .flex()
+                .items_center()
+                .gap(px(9.))
+                .child(icon(Icon::Notes, self.look.chrome.muted))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .h(px(20.))
+                        .child(self.query_field(cx)),
+                );
+        }
         div()
             .h(px(44.))
             .flex_shrink_0()
@@ -1107,7 +1080,8 @@ impl WorkspaceView {
             let style = self.editor().read(cx).style();
             (
                 style.max_line_width,
-                (style.padding - px(FIND_INSET)).max(px(8.)),
+                (style.padding + style.side_padding - px(FIND_INSET)).max(px(8.))
+                    + self.look.frame.margin,
             )
         };
         let row = || {
@@ -1170,7 +1144,7 @@ impl WorkspaceView {
                     .flex_shrink_0()
                     .min_w(px(44.))
                     .text_size(px(12.))
-                    .text_color(self.muted())
+                    .text_color(self.look.chrome.muted)
                     .text_right()
                     .child(label),
             )
@@ -1201,10 +1175,10 @@ impl WorkspaceView {
             .flex()
             .flex_col()
             .rounded(px(10.))
-            .bg(self.surface_color())
+            .bg(self.look.chrome.surface)
             .border_1()
-            .border_color(self.border_color())
-            .shadow(popover_shadow())
+            .border_color(self.look.chrome.edge)
+            .shadow(self.popover_shadow())
             .occlude()
             .on_mouse_down(
                 MouseButton::Left,
@@ -1237,7 +1211,10 @@ impl WorkspaceView {
                 bar.child(
                     // A hairline across the whole bar, so the two fields read
                     // as two fields and not as two lines of one.
-                    div().h(px(1.)).mx(px(-FIND_INSET)).bg(self.border_color()),
+                    div()
+                        .h(px(1.))
+                        .mx(px(-FIND_INSET))
+                        .bg(self.look.chrome.border),
                 )
                 .child(
                     row().child(field(&self.replace_editor)).child(
@@ -1266,7 +1243,7 @@ impl WorkspaceView {
         // the fields' text starts where the note's lines start.
         div()
             .absolute()
-            .top(TOOLBAR_HEIGHT + px(6.))
+            .top(self.look.frame.toolbar + px(6.))
             .left(gutter)
             .right(gutter)
             .flex()
@@ -1284,9 +1261,9 @@ impl WorkspaceView {
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let ink = if on {
-            self.control_text()
+            self.look.chrome.text
         } else {
-            self.muted()
+            self.look.chrome.muted
         };
         // A symbol fills the square across its longer side, so the three read
         // at one weight only at different extents: the asterisk reaches its
@@ -1314,9 +1291,9 @@ impl WorkspaceView {
             .justify_center()
             .rounded(px(5.))
             .cursor_pointer()
-            .when(on, |option| option.bg(self.pressed_color()))
+            .when(on, |option| option.bg(self.look.chrome.pressed))
             .when(!on, |option| {
-                option.hover(|style| style.bg(self.hover_color()))
+                option.hover(|style| style.bg(self.look.chrome.hover))
             })
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_click(cx.listener(move |this, _, window, cx| {
@@ -1338,9 +1315,9 @@ impl WorkspaceView {
         enabled: bool,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
-        let ink = self.control_text();
-        let fill = ink.alpha(if self.dark { 0.1 } else { 0.063 });
-        let pressed = ink.alpha(if self.dark { 0.18 } else { 0.12 });
+        let ink = self.look.chrome.text;
+        let fill = ink.alpha(if self.look.is_dark() { 0.1 } else { 0.063 });
+        let pressed = ink.alpha(if self.look.is_dark() { 0.18 } else { 0.12 });
         let held = ink.alpha(0.18);
         div()
             .id(id)
@@ -1359,7 +1336,7 @@ impl WorkspaceView {
             .text_color(if enabled {
                 ink
             } else {
-                self.muted().alpha(0.6)
+                self.look.chrome.muted.alpha(0.6)
             })
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .when(enabled, |button| {
@@ -1399,8 +1376,8 @@ impl WorkspaceView {
             .justify_center()
             .rounded(px(5.))
             .cursor_pointer()
-            .hover(|style| style.bg(self.hover_color()))
-            .active(|style| style.bg(self.pressed_color()))
+            .hover(|style| style.bg(self.look.chrome.hover))
+            .active(|style| style.bg(self.look.chrome.pressed))
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_click(cx.listener(move |this, _, window, cx| {
                 if next {
@@ -1410,7 +1387,7 @@ impl WorkspaceView {
                 }
                 window.focus(&this.find_editor.focus_handle(cx), cx);
             }))
-            .child(sized_icon(glyph, self.muted(), 12.))
+            .child(sized_icon(glyph, self.look.chrome.muted, 12.))
     }
     /// What stands in the document area for a file Markraft could not read.
     ///
@@ -1432,8 +1409,9 @@ impl WorkspaceView {
                 .inset_0()
                 // Opaque: the editor keeps the keyboard behind this, and its own
                 // "Start writing…" would otherwise read through the explanation.
-                .bg(notes_style(self.dark).background)
-                .pt(TOOLBAR_HEIGHT + px(24.))
+                .bg(self.look.note().background)
+                .rounded(self.look.frame.note_radius)
+                .pt(self.look.note().top_overlay + px(24.))
                 .px_6()
                 .flex()
                 .flex_col()
@@ -1450,7 +1428,7 @@ impl WorkspaceView {
                         div()
                             .text_size(px(13.))
                             .line_height(px(19.))
-                            .text_color(self.muted())
+                            .text_color(self.look.chrome.muted)
                             .child(rest),
                     )
                 })
@@ -1499,10 +1477,43 @@ impl WorkspaceView {
     fn new_note_title(query: &str) -> Option<&str> {
         Some(query.trim()).filter(|title| !title.is_empty())
     }
+    /// Where a note says what Browse was asked for, with the match picked out.
+    fn excerpt_line(&self, text: String, matched: std::ops::Range<usize>) -> Div {
+        div()
+            .min_w_0()
+            .text_size(px(12.))
+            .line_height(px(18.))
+            .text_color(self.look.chrome.muted)
+            .truncate()
+            .child(StyledText::new(text).with_highlights([(
+                matched,
+                HighlightStyle {
+                    color: Some(self.look.chrome.text),
+                    font_weight: Some(FontWeight::SEMIBOLD),
+                    ..Default::default()
+                },
+            )]))
+    }
+    /// The height of a Browse row that hangs from its button: one line, and a second
+    /// for a note that has a place on disk or says what was asked for.
+    fn browse_row_height(&self, note: &crate::storage::Note, query: &str) -> f32 {
+        let second = !(note.path.is_none() && self.backing().stores_pathless_notes())
+            || self
+                .notes
+                .library
+                .excerpt(&note.id, query, self.path.as_deref())
+                .is_some();
+        if second {
+            52.
+        } else {
+            f32::from(self.look.frame.row_height)
+        }
+    }
     fn picker(&self, heading: bool, cx: &mut Context<Self>) -> Div {
         let query = self.query().read(cx).text().to_owned();
         let notes = self.matching_notes(query.trim());
         let total = notes.len();
+        let inset = self.look.inset();
         let now = crate::storage::timestamp();
         let home = crate::storage::user_home().map(|home| home.to_string_lossy().into_owned());
         let mut list = div()
@@ -1528,16 +1539,16 @@ impl WorkspaceView {
                         Intent::NewTitled(title.to_owned()),
                         cx,
                     )
-                    .h(ACTION_ROW_HEIGHT)
+                    .h(self.look.frame.action_row)
                     .text_size(px(14.))
                     .aria_selected(true)
-                    .bg(self.selected_color())
+                    .bg(self.look.chrome.selected)
                     .into_any_element(),
                 None => div()
                     .py_6()
                     .text_center()
                     .text_size(px(13.))
-                    .text_color(self.muted())
+                    .text_color(self.look.chrome.muted)
                     .child(self.i18n.text("notes.no-matches"))
                     .into_any_element(),
             });
@@ -1560,8 +1571,8 @@ impl WorkspaceView {
             // A pathless note has nowhere on disk yet, which the accent says without
             // adding a badge of its own: the row already speaks in dots and muted text.
             let location_color = match &location {
-                Some(_) => self.muted(),
-                None => notes_style(self.dark).marker,
+                Some(_) => self.look.chrome.muted,
+                None => self.look.chrome.accent,
             };
             let stored_without_path = note.path.is_none() && self.backing().stores_pathless_notes();
             let location = location.unwrap_or_else(|| {
@@ -1582,12 +1593,10 @@ impl WorkspaceView {
             } else {
                 format!("{status} · {location}")
             };
-            let mut controls = div()
-                .absolute()
-                .right(px(6.))
-                .top(px(15.))
-                .flex()
-                .gap(px(4.));
+            let mut controls = div().flex().gap(px(4.));
+            if !inset {
+                controls = controls.absolute().right(px(6.)).top(px(15.));
+            }
             if selected {
                 controls = controls
                     .child(
@@ -1609,7 +1618,7 @@ impl WorkspaceView {
                         } else {
                             accesskit::Toggled::False
                         })
-                        .when(note.pinned, |s| s.bg(self.hover_color())),
+                        .when(note.pinned, |s| s.bg(self.look.chrome.hover)),
                     )
                     .child(
                         self.icon_button(
@@ -1632,55 +1641,102 @@ impl WorkspaceView {
                         // Decorative: the row's own text already says "Pinned". Neither
                         // this wrapper nor the glyph carries an id or a role, so nothing
                         // of it reaches the accessibility tree.
-                        .child(icon(Icon::Pinned, self.muted())),
+                        .child(icon(Icon::Pinned, self.look.chrome.muted)),
                 );
             }
             let row_id = SharedString::from(id.clone());
             let select = id.clone();
-            list = list.child(
-                div()
-                    .id(row_id.clone())
-                    .role(Role::Button)
-                    .aria_label(self.i18n.text_with(
-                        if note.pinned {
-                            "notes.pinned-row-label"
-                        } else {
-                            "notes.row-label"
-                        },
-                        &[("title", &note.display_title(&self.i18n)), ("meta", &meta)],
-                    ))
-                    .aria_selected(selected)
-                    .aria_position_in_set(index + 1)
-                    .aria_size_of_set(total)
-                    .relative()
-                    .h(px(58.))
-                    .flex_shrink_0()
-                    .rounded(px(9.))
-                    .px_2()
-                    .flex()
-                    .items_center()
-                    .cursor_pointer()
-                    .when(selected, |s| s.bg(self.selected_color()))
-                    .active(|s| s.bg(self.pressed_color()))
-                    // The pointer picks a row without scrolling it: the list must
-                    // not move out from under the cursor that is aiming at it.
-                    .on_mouse_move(cx.listener(move |this, _, _, cx| {
-                        if this.picker.row() != index {
-                            this.picker.point_at(index);
-                            cx.notify();
-                        }
-                    }))
-                    // A row that the wheel brings under a resting pointer is picked
-                    // too, so one row is lit and not two.
-                    .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
-                        if *hovered && this.picker.row() != index {
-                            this.picker.point_at(index);
-                            cx.notify();
-                        }
-                    }))
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.intent(Intent::Select(select.clone()), window, cx);
-                    }))
+            let list_row = div()
+                .id(row_id.clone())
+                .role(Role::Button)
+                .aria_label(self.i18n.text_with(
+                    if note.pinned {
+                        "notes.pinned-row-label"
+                    } else {
+                        "notes.row-label"
+                    },
+                    &[("title", &note.display_title(&self.i18n)), ("meta", &meta)],
+                ))
+                .aria_selected(selected)
+                .aria_position_in_set(index + 1)
+                .aria_size_of_set(total)
+                .relative()
+                .h(px(if inset {
+                    self.browse_row_height(note, &query)
+                } else {
+                    58.
+                }))
+                .flex_shrink_0()
+                .rounded(if inset {
+                    self.look.frame.row_radius
+                } else {
+                    px(9.)
+                })
+                .px_2()
+                .flex()
+                .items_center()
+                .cursor_pointer()
+                .when(selected, |s| s.bg(self.look.chrome.selected))
+                .active(|s| s.bg(self.look.chrome.pressed))
+                // The pointer picks a row without scrolling it: the list must
+                // not move out from under the cursor that is aiming at it.
+                .on_mouse_move(cx.listener(move |this, _, _, cx| {
+                    if this.picker.row() != index {
+                        this.picker.point_at(index);
+                        cx.notify();
+                    }
+                }))
+                // A row that the wheel brings under a resting pointer is picked
+                // too, so one row is lit and not two.
+                .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
+                    if *hovered && this.picker.row() != index {
+                        this.picker.point_at(index);
+                        cx.notify();
+                    }
+                }))
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.intent(Intent::Select(select.clone()), window, cx);
+                }));
+            list = list.child(if inset {
+                let second = match excerpt {
+                    Some(excerpt) => Some(self.excerpt_line(excerpt.text, excerpt.matched)),
+                    None => (!stored_without_path).then(|| {
+                        div()
+                            .text_size(px(12.))
+                            .line_height(px(18.))
+                            .text_color(location_color)
+                            .truncate()
+                            .child(location)
+                    }),
+                };
+                list_row
+                    .px(px(10.))
+                    .gap(px(9.))
+                    .child(icon(Icon::Document, self.look.chrome.muted))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .child(
+                                div()
+                                    .text_size(px(13.))
+                                    .line_height(px(18.))
+                                    .text_color(self.look.chrome.text)
+                                    .truncate()
+                                    .child(note.display_title(&self.i18n)),
+                            )
+                            .children(second),
+                    )
+                    .child(
+                        div()
+                            .flex_shrink_0()
+                            .text_size(px(12.))
+                            .text_color(self.look.chrome.muted)
+                            .child(status),
+                    )
+                    .child(controls)
+            } else {
+                list_row
                     .child(
                         div()
                             .w_full()
@@ -1690,7 +1746,7 @@ impl WorkspaceView {
                                 div()
                                     .text_size(px(13.))
                                     .line_height(px(18.))
-                                    .text_color(self.control_text())
+                                    .text_color(self.look.chrome.text)
                                     .truncate()
                                     .child(note.display_title(&self.i18n)),
                             )
@@ -1705,35 +1761,18 @@ impl WorkspaceView {
                                             div()
                                                 .size(px(4.))
                                                 .rounded_full()
-                                                .bg(notes_style(self.dark).marker),
+                                                .bg(self.look.chrome.accent),
                                         )
                                     })
                                     .children(match excerpt {
                                         // What the note says about the query stands
                                         // where the row would say when and where.
-                                        Some(excerpt) => vec![
-                                            div()
-                                                .min_w_0()
-                                                .text_size(px(12.))
-                                                .line_height(px(18.))
-                                                .text_color(self.muted())
-                                                .truncate()
-                                                .child(
-                                                    StyledText::new(excerpt.text).with_highlights(
-                                                        [(
-                                                            excerpt.matched,
-                                                            HighlightStyle {
-                                                                color: Some(self.control_text()),
-                                                                font_weight: Some(
-                                                                    FontWeight::SEMIBOLD,
-                                                                ),
-                                                                ..Default::default()
-                                                            },
-                                                        )],
-                                                    ),
-                                                )
-                                                .into_any_element(),
-                                        ],
+                                        Some(excerpt) => {
+                                            vec![
+                                                self.excerpt_line(excerpt.text, excerpt.matched)
+                                                    .into_any_element(),
+                                            ]
+                                        }
                                         // Two parts, so the location can be shortened
                                         // on its own while the status stays whole.
                                         None => vec![
@@ -1741,7 +1780,7 @@ impl WorkspaceView {
                                                 .flex_shrink_0()
                                                 .text_size(px(12.))
                                                 .line_height(px(18.))
-                                                .text_color(self.muted())
+                                                .text_color(self.look.chrome.muted)
                                                 .child(if stored_without_path {
                                                     status.clone()
                                                 } else {
@@ -1760,8 +1799,8 @@ impl WorkspaceView {
                                     }),
                             ),
                     )
-                    .child(controls),
-            );
+                    .child(controls)
+            });
         }
         div()
             .flex()
@@ -1779,7 +1818,7 @@ impl WorkspaceView {
                         .items_center()
                         .justify_between()
                         .text_size(px(11.))
-                        .text_color(self.muted())
+                        .text_color(self.look.chrome.muted)
                         .child(self.i18n.text("notes.title")),
                 )
             })
@@ -2391,7 +2430,7 @@ impl WorkspaceView {
                     .py_6()
                     .text_center()
                     .text_size(px(13.))
-                    .text_color(self.muted())
+                    .text_color(self.look.chrome.muted)
                     .child(self.i18n.text("actions.no-matches")),
             );
         }
@@ -2420,13 +2459,13 @@ impl WorkspaceView {
                                 .h(px(1.))
                                 .my(px(8.))
                                 .mx(px(8.))
-                                .bg(self.border_color()),
+                                .bg(self.look.chrome.border),
                         )
                     })
                     .child(
                         self.row(id, label, shortcut, ex, intent, cx)
                             .when(!enabled, |s| s.opacity(0.45))
-                            .h(ACTION_ROW_HEIGHT)
+                            .h(self.look.frame.action_row)
                             .text_size(px(14.))
                             .role(Role::Button)
                             .aria_selected(index == self.picker.row())
@@ -2440,9 +2479,13 @@ impl WorkspaceView {
                                 } else {
                                     accesskit::Toggled::False
                                 })
-                                .when(checked, |s| s.child(icon(Icon::Check, self.control_text())))
+                                .when(checked, |s| {
+                                    s.child(icon(Icon::Check, self.look.chrome.text))
+                                })
                             })
-                            .when(index == self.picker.row(), |s| s.bg(self.selected_color()))
+                            .when(index == self.picker.row(), |s| {
+                                s.bg(self.look.chrome.selected)
+                            })
                             .on_mouse_move(cx.listener(move |this, _, _, cx| {
                                 if this.picker.row() != index {
                                     this.picker.point_at(index);
@@ -2472,7 +2515,10 @@ impl WorkspaceView {
         let viewport = window.bounds().size;
         // The card hangs from the top of the window and always ends clear of its lower
         // edge, so a short window shows a shorter card rather than one running off it.
-        let top = if viewport.height < px(400.) {
+        let inset = self.look.inset();
+        let top = if inset {
+            self.look.frame.toolbar - px(2.)
+        } else if viewport.height < px(400.) {
             px(44.)
         } else {
             px(100.)
@@ -2480,15 +2526,29 @@ impl WorkspaceView {
         let width = px(320.).min(viewport.width - px(32.));
         // The footer sits over the bottom of the note. A short window keeps the
         // card above it, so the last row and the character count both stay visible.
-        let available = (viewport.height - top - FOOTER_HEIGHT - px(8.)).max(px(0.));
+        let available = (viewport.height - top - self.look.frame.footer - px(8.)).max(px(0.));
         let desired = match self.interaction.panel() {
             Panel::Browse => {
                 let query = self.query().read(cx).text().to_owned();
-                let n = self.matching_notes(query.trim()).len();
+                let notes = self.matching_notes(query.trim());
+                let n = notes.len();
                 // The row that makes a note has no heading above it.
                 let list = match n {
                     0 if Self::new_note_title(&query).is_some() => 36.,
+                    0 if inset => 72.,
                     0 => 26. + 72.,
+                    // Reading what each note says is not free, and the card is no
+                    // taller than the rows that fill it.
+                    _ if inset => notes
+                        .iter()
+                        .map(|note| self.browse_row_height(note, &query))
+                        .scan(0., |sum, height| {
+                            let before = *sum;
+                            *sum += height;
+                            (before < f32::from(PANEL_HEIGHT)).then_some(*sum)
+                        })
+                        .last()
+                        .unwrap_or(0.),
                     n => 26. + 58. * n as f32,
                 };
                 px(44. + list + 8.)
@@ -2507,34 +2567,41 @@ impl WorkspaceView {
                 if count == 0 {
                     px(124.)
                 } else {
-                    px(52.) + ACTION_ROW_HEIGHT * count as f32 + px(17. * separators as f32)
+                    px(52.)
+                        + self.look.frame.action_row * count as f32
+                        + px(17. * separators as f32)
                 }
             }
             // The overlay is only drawn over a panel.
             Panel::Editor => px(0.),
         };
         // Include both border pixels so a fully visible short list does not scroll.
-        let height = (desired + px(2.)).min(px(420.)).min(available);
+        let height = (desired + px(2.)).min(PANEL_HEIGHT).min(available);
         let contents = match self.interaction.panel() {
             // A short card gives what room it has to the rows rather than to a heading.
-            Panel::Browse => self.picker(height >= px(136.), cx),
+            Panel::Browse => self.picker(!inset && height >= px(136.), cx),
             Panel::Actions => self.actions_panel(cx),
             Panel::Editor => div(),
         };
         div()
             .id("notes-overlay")
+            .debug_selector(|| "notes-overlay".into())
             .absolute()
             .top(top)
-            .left((viewport.width - width) / 2.)
+            .left(if inset {
+                viewport.width - width - px(12.)
+            } else {
+                (viewport.width - width) / 2.
+            })
             .w(width)
             .h(height)
             .flex()
             .flex_col()
-            .rounded(POPOVER_RADIUS)
-            .bg(self.surface_color())
+            .rounded(self.look.frame.popover_radius)
+            .bg(self.look.chrome.surface)
             .border_1()
-            .border_color(self.border_color())
-            .shadow(popover_shadow())
+            .border_color(self.look.chrome.edge)
+            .shadow(self.popover_shadow())
             .occlude()
             .overflow_hidden()
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
@@ -2576,11 +2643,11 @@ impl Render for WorkspaceView {
         if !self.embedded {
             window.set_window_title(if unopened { "Markraft" } else { &title });
         }
-        let style = notes_style(self.dark);
+        let style = self.look.note();
         let reduce_motion = cx.reduce_motion();
         let chrome = Self::chrome_spring(self.chrome_visible(), reduce_motion);
         // The window outlines itself while something droppable is over it.
-        let accent = style.marker;
+        let accent = self.look.chrome.accent;
         let root = div()
             .key_context("WorkspaceView")
             .track_focus(self.ring.panel())
@@ -2673,7 +2740,11 @@ impl Render for WorkspaceView {
             .relative()
             .flex()
             .flex_col()
-            .bg(style.background)
+            .bg(if self.look.inset() {
+                self.look.chrome.window
+            } else {
+                style.background
+            })
             .text_color(style.text)
             .font_family(".SystemUIFont")
             // Dropping belongs to the whole window: the Browse panel and the screens
@@ -2752,9 +2823,16 @@ impl Render for WorkspaceView {
             )
             .on_action(cx.listener(|this, _: &FindNext, w, cx| this.find_next(w, cx)))
             .on_action(cx.listener(|this, _: &FindPrevious, w, cx| this.find_previous(w, cx)));
+        let inset = self.look.inset();
         let actions = self
             .chrome_capsule()
-            .p(px(4.))
+            .map(|capsule| {
+                if inset {
+                    capsule.h(px(34.)).px(px(8.)).gap(px(6.))
+                } else {
+                    capsule.p(px(4.))
+                }
+            })
             .child(
                 self.icon_button(
                     "actions",
@@ -2763,7 +2841,7 @@ impl Render for WorkspaceView {
                         self.i18n.text("actions.title"),
                         shown_shortcut("⌘K")
                     ),
-                    Icon::Command,
+                    if inset { Icon::More } else { Icon::Command },
                     Intent::Actions,
                     cx,
                 )
@@ -2815,7 +2893,7 @@ impl Render for WorkspaceView {
             .top_0()
             .left_0()
             .right_0()
-            .h(TOOLBAR_HEIGHT)
+            .h(self.look.frame.toolbar)
             // Windows hides the caption, and GPUI does not implement
             // start_window_move there, so the title band moves the window itself.
             // Buttons stop the press, and a click that never travels still renames.
@@ -2880,7 +2958,10 @@ impl Render for WorkspaceView {
                     .flex()
                     .justify_center()
                     .text_size(px(12.))
-                    .text_color(self.muted())
+                    .when(inset, |title| {
+                        title.text_size(px(13.)).font_weight(FontWeight::SEMIBOLD)
+                    })
+                    .text_color(self.look.chrome.muted)
                     // Only the words are the control, as in a macOS title bar: the band
                     // either side of them stays part of the window.
                     .child(
@@ -2892,7 +2973,7 @@ impl Render for WorkspaceView {
                             .truncate()
                             .when(!unopened, |s| {
                                 s.cursor_pointer()
-                                    .hover(|s| s.text_color(self.control_text()))
+                                    .hover(|s| s.text_color(self.look.chrome.text))
                                     .on_click(cx.listener(|this, _, window, cx| {
                                         cx.stop_propagation();
                                         if this.interaction.rename().is_some() {
@@ -2915,12 +2996,14 @@ impl Render for WorkspaceView {
                     // actions sit on the left, clear of it. macOS traffic lights
                     // already occupy the left, so the actions stay on the right.
                     .when(cfg!(windows), |bar| bar.left(px(12.)))
-                    .when(!cfg!(windows), |bar| bar.right(px(8.)))
-                    .top(px(8.))
+                    .when(!cfg!(windows), |bar| {
+                        bar.right(px(if inset { 12. } else { 8. }))
+                    })
+                    .top(px(if inset { 10. } else { 8. }))
                     .child(actions)
                     .with_spring(
                         "capsule-fade",
-                        Self::chrome_spring(self.presence.pointer_inside(), reduce_motion),
+                        Self::chrome_spring(self.corner_buttons_visible(), reduce_motion),
                         |s, phase| s.opacity(phase.interpolate_clamped(0., 1.)),
                     ),
             );
@@ -2938,7 +3021,7 @@ impl Render for WorkspaceView {
                 self.i18n.text("chrome.open-explanation"),
             );
             // Choose Folder is the filled action; Enter takes it.
-            let accent = notes_style(self.dark).marker;
+            let accent = self.look.chrome.accent;
             let primary = self
                 .button_with_hover(
                     "choose-folder",
@@ -2949,7 +3032,7 @@ impl Render for WorkspaceView {
                 )
                 .px_3()
                 .bg(accent)
-                .text_color(rgb(0xffffff))
+                .text_color(self.look.chrome.on_accent)
                 .aria_keyshortcuts("Enter");
             let actions = div()
                 .mt_5()
@@ -2988,7 +3071,7 @@ impl Render for WorkspaceView {
             let detail = div()
                 .mt_3()
                 .text_size(px(12.))
-                .text_color(self.muted())
+                .text_color(self.look.chrome.muted)
                 .child(
                     self.feedback
                         .error()
@@ -2999,7 +3082,7 @@ impl Render for WorkspaceView {
                 div()
                     .flex_1()
                     .p_6()
-                    .pt(TOOLBAR_HEIGHT + px(24.))
+                    .pt(self.look.frame.toolbar + px(24.))
                     .child(
                         div()
                             .text_size(px(19.))
@@ -3013,7 +3096,7 @@ impl Render for WorkspaceView {
                             .mt_3()
                             .text_size(px(13.))
                             .line_height(px(19.))
-                            .text_color(self.muted())
+                            .text_color(self.look.chrome.muted)
                             .child(explanation),
                     )
                     .child(actions),
@@ -3027,12 +3110,13 @@ impl Render for WorkspaceView {
         // nor the last at its end, or above the footer in a note that fits, is dimmed.
         let mut clear = style.background;
         clear.a = 0.;
+        let radius = self.look.frame.note_radius;
         let fade = |height: Pixels, top: bool| {
             let edge = div().absolute().left_0().right_0().h(height);
             let (edge, angle) = if top {
-                (edge.top_0(), 0.)
+                (edge.top_0().rounded_t(radius), 0.)
             } else {
-                (edge.bottom_0(), 180.)
+                (edge.bottom_0().rounded_b(radius), 180.)
             };
             edge.bg(linear_gradient(
                 angle,
@@ -3040,19 +3124,40 @@ impl Render for WorkspaceView {
                 linear_color_stop(style.background, 1.),
             ))
         };
-        let body = div()
-            .id("document-body")
-            .flex_1()
-            .min_h_0()
+        let note = div()
+            .debug_selector(|| "note".into())
+            .size_full()
             .relative()
             .child(self.editor())
             // Over the editor, which still owns the keyboard: its own placeholder
             // would otherwise invite writing into a file that takes none.
             .children(self.unreadable_file(cx))
             .child(fade(style.top_overlay + style.padding, true))
-            .child(fade(style.top_overlay, true))
-            .child(fade(style.bottom_overlay + style.padding, false))
-            .child(fade(style.bottom_overlay, false))
+            .when(!inset, |note| {
+                note.child(fade(style.top_overlay, true))
+                    .child(fade(style.bottom_overlay, false))
+            })
+            .child(fade(style.bottom_overlay + style.padding, false));
+        let note = if inset {
+            let frame = self.look.frame;
+            div()
+                .absolute()
+                .top(frame.toolbar)
+                .bottom(frame.footer)
+                .left(frame.margin)
+                .right(frame.margin)
+                .rounded(radius)
+                .bg(style.background)
+                .child(note)
+        } else {
+            note
+        };
+        let body = div()
+            .id("document-body")
+            .flex_1()
+            .min_h_0()
+            .relative()
+            .child(note)
             .child(toolbar)
             .when(
                 self.find_open && self.interaction.panel() == Panel::Editor,
@@ -3083,7 +3188,7 @@ impl Render for WorkspaceView {
                         .px_6()
                         .py_2()
                         .text_size(px(11.))
-                        .text_color(self.muted())
+                        .text_color(self.look.chrome.muted)
                         .child(message),
                 )
             })
@@ -3110,12 +3215,12 @@ impl Render for WorkspaceView {
                     .px_4()
                     .py_1()
                     .rounded_full()
-                    .bg(self.surface_color())
+                    .bg(self.look.chrome.surface)
                     .border_1()
-                    .border_color(self.border_color())
-                    .shadow(popover_shadow())
+                    .border_color(self.look.chrome.edge)
+                    .shadow(self.popover_shadow())
                     .text_size(px(12.))
-                    .text_color(self.control_text())
+                    .text_color(self.look.chrome.text)
                     .child(
                         div()
                             .flex_1()
@@ -3124,20 +3229,23 @@ impl Render for WorkspaceView {
                     )
                     .when_some(notice.action().cloned(), |s, action| {
                         let path = action.path.clone();
-                        s.child(div().text_color(self.muted()).child("·")).child(
-                            div()
-                                .id("notice-reveal")
-                                .role(Role::Button)
-                                .aria_label(action.label.render(&self.i18n))
-                                .cursor_pointer()
-                                .hover(|s| s.opacity(0.7))
-                                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                                .on_click(cx.listener(move |_, _, _, cx| {
-                                    cx.stop_propagation();
-                                    cx.reveal_path(&path);
-                                }))
-                                .child(action.label.render(&self.i18n)),
-                        )
+                        s.child(div().text_color(self.look.chrome.muted).child("·"))
+                            .child(
+                                div()
+                                    .id("notice-reveal")
+                                    .role(Role::Button)
+                                    .aria_label(action.label.render(&self.i18n))
+                                    .cursor_pointer()
+                                    .hover(|s| s.opacity(0.7))
+                                    .on_mouse_down(MouseButton::Left, |_, _, cx| {
+                                        cx.stop_propagation()
+                                    })
+                                    .on_click(cx.listener(move |_, _, _, cx| {
+                                        cx.stop_propagation();
+                                        cx.reveal_path(&path);
+                                    }))
+                                    .child(action.label.render(&self.i18n)),
+                            )
                     });
                 s.child(
                     // Centred above the footer, so it never sits on the count or the
@@ -3146,7 +3254,7 @@ impl Render for WorkspaceView {
                         .absolute()
                         .left_0()
                         .right_0()
-                        .bottom(super::FOOTER_HEIGHT + px(4.))
+                        .bottom(self.look.frame.footer + px(4.))
                         .flex()
                         .justify_center()
                         // Keyed by what it says, so each notice rises rather than
@@ -3266,7 +3374,8 @@ fn shows_tooltip(intent: &Intent) -> bool {
 
 struct Hint {
     label: SharedString,
-    dark: bool,
+    chrome: Chrome,
+    radius: Pixels,
 }
 impl Render for Hint {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
@@ -3274,25 +3383,21 @@ impl Render for Hint {
             .label
             .split_once(" · ")
             .unwrap_or((self.label.as_ref(), ""));
-        let (surface, ink) = if self.dark {
-            (rgba(0x3a3b40f2), rgb(0xf2f2f3))
-        } else {
-            (rgba(0xf6f6f6f2), rgb(0x272727))
-        };
+        let chrome = self.chrome;
         div()
             .flex()
             .items_center()
             .gap(px(6.))
             .px_2()
             .h(px(26.))
-            .rounded(ROW_RADIUS)
-            .bg(surface)
+            .rounded(self.radius)
+            .bg(chrome.hint)
             .border_1()
-            .border_color(tokens::border_color(self.dark))
-            .text_color(ink)
+            .border_color(chrome.edge)
+            .text_color(chrome.hint_text)
             .text_size(px(11.))
             .child(text.to_owned())
-            .when(!keys.is_empty(), |s| s.child(keycaps(keys, self.dark)))
+            .when(!keys.is_empty(), |s| s.child(keycaps(keys, chrome)))
     }
 }
 

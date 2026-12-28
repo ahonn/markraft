@@ -687,7 +687,7 @@ pub(crate) mod symbols {
             "eye.slash" => '\u{E7B3}',
             "power" => '\u{E7E8}',
             "magnifyingglass" => '\u{E721}',
-            "ellipsis.circle" => '\u{E712}',
+            "ellipsis.circle" | "ellipsis" => '\u{E712}',
             "paintbrush" => '\u{E790}',
             "xmark.circle" | "xmark.circle.fill" => '\u{E711}',
             "chevron.up" => '\u{E70E}',

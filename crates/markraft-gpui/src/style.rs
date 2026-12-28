@@ -11,6 +11,8 @@ const DEFAULT_FONT_FAMILY: &str = "Segoe UI";
 #[derive(Clone, Debug, PartialEq)]
 pub struct EditorStyle {
     pub padding: Pixels,
+    /// Added to [`EditorStyle::padding`] on the left and the right only.
+    pub side_padding: Pixels,
     /// The widest the text column may be: a readable line length. Where the
     /// view is wider, the column — prose, code blocks, tables, the placeholder
     /// and everything aligned to the text — is this wide and centred in it,
@@ -37,9 +39,17 @@ pub struct EditorStyle {
     pub heading_bottom_gap: Pixels,
     pub list_indent: Pixels,
     pub background: Hsla,
+    /// The corners of the background, for a view that is a panel in its window.
+    pub background_radius: Pixels,
     pub text: Hsla,
     pub muted_text: Hsla,
     pub marker: Hsla,
+    /// A ticked check box, and the tick on it. An empty box is drawn in
+    /// `task_border` over the background.
+    pub task_fill: Hsla,
+    pub task_check: Hsla,
+    pub task_border: Hsla,
+    pub task_radius: Pixels,
     pub link: Hsla,
     /// A wiki link whose target the host cannot open. It still reads as a link,
     /// because that is what it is, but not as one worth clicking.
@@ -97,6 +107,8 @@ impl Default for EditorStyle {
     fn default() -> Self {
         Self {
             padding: px(32.),
+            side_padding: px(0.),
+            background_radius: px(0.),
             max_line_width: None,
             font_family: DEFAULT_FONT_FAMILY.into(),
             body_size: px(17.),
@@ -112,6 +124,10 @@ impl Default for EditorStyle {
             text: rgb(0x24282e).into(),
             muted_text: rgb(0x6a6c64).into(),
             marker: rgb(0x74766e).into(),
+            task_fill: rgb(0x74766e).into(),
+            task_check: rgb(0xffffff).into(),
+            task_border: rgb(0x74766e).into(),
+            task_radius: px(3.),
             link: rgb(0x2a6fdb).into(),
             broken_link: rgb(0x8f9298).into(),
             selection: rgba(0xb9d5efb0).into(),
@@ -150,6 +166,8 @@ impl EditorStyle {
     pub fn notes() -> Self {
         Self {
             padding: px(24.),
+            side_padding: px(0.),
+            background_radius: px(0.),
             max_line_width: None,
             font_family: DEFAULT_FONT_FAMILY.into(),
             body_size: px(14.),
@@ -174,6 +192,10 @@ impl EditorStyle {
             text: rgb(0x1c1d21).into(),
             muted_text: rgb(0x686b71).into(),
             marker: rgb(0x1f63d6).into(),
+            task_fill: rgb(0x1f63d6).into(),
+            task_check: rgb(0xffffff).into(),
+            task_border: rgb(0x1f63d6).into(),
+            task_radius: px(3.),
             link: rgb(0x1f63d6).into(),
             broken_link: rgb(0x8b8e95).into(),
             selection: rgba(0xb9d5efb0).into(),
@@ -213,6 +235,9 @@ impl EditorStyle {
             text: rgb(0xe6e7e9).into(),
             muted_text: rgb(0x93979e).into(),
             marker: rgb(0x4c9bff).into(),
+            task_fill: rgb(0x4c9bff).into(),
+            task_check: rgb(0xffffff).into(),
+            task_border: rgb(0x4c9bff).into(),
             link: rgb(0x4c9bff).into(),
             broken_link: rgb(0x7f848c).into(),
             selection: rgba(0x3a6fb08c).into(),

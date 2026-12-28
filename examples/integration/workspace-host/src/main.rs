@@ -3,7 +3,10 @@
 use gpui::{prelude::*, *};
 use markraft_notes::{Asset, BackendMutation, NoteId, NotesBackend, NotesConfig};
 use markraft_sqlite_example::SqliteNotesBackend;
-use markraft_workspace::{WorkspaceEvent, WorkspaceOptions, WorkspaceView, bind_workspace_keys};
+use markraft_workspace::{
+    WorkspaceEvent, WorkspaceLayout, WorkspaceOptions, WorkspaceTheme, WorkspaceView,
+    bind_workspace_keys,
+};
 
 #[derive(Clone, Copy)]
 enum Storage {
@@ -11,19 +14,76 @@ enum Storage {
     Sqlite,
 }
 
-impl Storage {
-    fn from_args() -> Self {
-        let arguments: Vec<_> = std::env::args().skip(1).collect();
-        match arguments.as_slice() {
-            [] => Self::Markdown,
-            [flag, value] if flag == "--storage" && value == "markdown" => Self::Markdown,
-            [flag, value] if flag == "--storage" && value == "sqlite" => Self::Sqlite,
-            _ => {
-                eprintln!("Usage: markraft-workspace-consumer [--storage markdown|sqlite]");
-                std::process::exit(2);
+/// What the command line asks for.
+#[derive(Clone, Copy)]
+struct Arguments {
+    storage: Storage,
+    /// The host's own colours, in the inset layout.
+    themed: Option<bool>,
+}
+
+impl Arguments {
+    fn read() -> Self {
+        let mut read = Self {
+            storage: Storage::Markdown,
+            themed: None,
+        };
+        let mut arguments = std::env::args().skip(1);
+        while let Some(flag) = arguments.next() {
+            match (flag.as_str(), arguments.next().as_deref()) {
+                ("--storage", Some("markdown")) => read.storage = Storage::Markdown,
+                ("--storage", Some("sqlite")) => read.storage = Storage::Sqlite,
+                ("--theme", Some("light")) => read.themed = Some(false),
+                ("--theme", Some("dark")) => read.themed = Some(true),
+                _ => {
+                    eprintln!(
+                        "Usage: markraft-workspace-consumer [--storage markdown|sqlite] [--theme light|dark]"
+                    );
+                    std::process::exit(2);
+                }
             }
         }
+        read
     }
+}
+
+/// Colours of the host's own. Translucent grounds are fine: the workspace lays
+/// each over the one under it.
+fn host_theme(dark: bool) -> WorkspaceTheme {
+    let ink: Hsla = if dark { rgb(0xf5f4f8) } else { rgb(0x1d1b22) }.into();
+    let paper: Hsla = if dark { rgb(0x252429) } else { rgb(0xf6f5fa) }.into();
+    let sheet = if dark { ink.opacity(0.12) } else { white() };
+    let mut theme = if dark {
+        WorkspaceTheme::dark()
+    } else {
+        WorkspaceTheme::light()
+    };
+    theme.window = paper;
+    theme.background = if dark {
+        black().opacity(0.2)
+    } else {
+        ink.opacity(0.05)
+    };
+    theme.surface = paper;
+    theme.raised = sheet;
+    theme.field = if dark {
+        ink.opacity(0.08)
+    } else {
+        white().opacity(0.7)
+    };
+    theme.text = ink;
+    theme.muted = ink.opacity(0.68);
+    theme.action = ink;
+    theme.on_action = paper;
+    theme.hover = ink.opacity(0.06);
+    theme.selected = ink.opacity(0.1);
+    theme.pressed = ink.opacity(0.16);
+    theme.border = ink.opacity(0.1);
+    theme.edge = ink.opacity(0.16);
+    theme.outline = ink.opacity(0.45);
+    theme.lift = black().opacity(if dark { 0. } else { 0.14 });
+    theme.shine = white().opacity(if dark { 0.1 } else { 0.9 });
+    theme
 }
 
 actions!(integration_host, [QuitHost]);
@@ -31,6 +91,8 @@ actions!(integration_host, [QuitHost]);
 struct Host {
     workspace: Option<Entity<WorkspaceView>>,
     status: String,
+    /// The workspace takes the title band, and the host shows no controls.
+    themed: bool,
     busy: bool,
     pending_close: Option<bool>,
     events: Option<Subscription>,
@@ -40,7 +102,8 @@ struct Host {
 }
 
 impl Host {
-    fn new(storage: Storage, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    fn new(arguments: Arguments, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let storage = arguments.storage;
         let data = tempfile::tempdir().expect("create the sample data directory");
         let notes = data.path().join("notes");
         let state = data.path().join("state");
@@ -51,7 +114,7 @@ impl Host {
                 std::fs::create_dir_all(directory).expect("create a sample directory");
             }
         }
-        let source = "# An embedded workspace\n\nEdit this note, then use the host's Save button.\n\n- The host owns this window.\n- The workspace owns note editing.\n";
+        let source = "# An embedded workspace\n\nEdit this note, then use the host's Save button.\n\n- The host owns this window.\n- The workspace owns note editing.\n\n## Before the build\n\n- [x] Update the version number\n- [ ] Test the export on an old file\n\n```sh\nnpm run release -- --dry-run\n```\n";
         let backend = match storage {
             Storage::Markdown => {
                 std::fs::write(notes.join("Welcome.md"), source).expect("write the sample note");
@@ -86,6 +149,10 @@ impl Host {
         let mut options = WorkspaceOptions::default();
         options.cache_directory = Some(cache);
         options.preferences.remote_images = false;
+        if let Some(dark) = arguments.themed {
+            options.theme = Some(host_theme(dark));
+            options.layout = WorkspaceLayout::Inset;
+        }
         let workspace = cx.new(|cx| {
             match backend {
                 Some(backend) => {
@@ -146,6 +213,7 @@ impl Host {
         Self {
             workspace: Some(workspace),
             status: format!("Sample data: {}", data.path().display()),
+            themed: arguments.themed.is_some(),
             busy: false,
             pending_close: None,
             events: Some(events),
@@ -255,6 +323,9 @@ fn button(id: &'static str, label: &'static str) -> Stateful<Div> {
 
 impl Render for Host {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if self.themed {
+            return div().size_full().children(self.workspace.clone());
+        }
         div()
             .size_full()
             .flex()
@@ -283,7 +354,7 @@ impl Render for Host {
 }
 
 fn main() {
-    let storage = Storage::from_args();
+    let arguments = Arguments::read();
     gpui_platform::application().run(move |cx| {
         bind_workspace_keys(cx);
         cx.bind_keys([KeyBinding::new("cmd-q", QuitHost, None)]);
@@ -292,7 +363,8 @@ fn main() {
             WindowOptions {
                 titlebar: Some(TitlebarOptions {
                     title: Some("Markraft integration host".into()),
-                    ..Default::default()
+                    appears_transparent: arguments.themed.is_some(),
+                    traffic_light_position: arguments.themed.map(|_| point(px(20.), px(20.))),
                 }),
                 window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
                     None,
@@ -302,7 +374,7 @@ fn main() {
                 ..Default::default()
             },
             move |window, cx| {
-                let host = cx.new(|cx| Host::new(storage, window, cx));
+                let host = cx.new(|cx| Host::new(arguments, window, cx));
                 let weak = host.downgrade();
                 window.on_window_should_close(cx, move |window, cx| {
                     let _ = weak.update(cx, |host, cx| host.close(true, window, cx));

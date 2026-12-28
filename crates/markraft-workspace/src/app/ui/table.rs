@@ -165,7 +165,7 @@ impl WorkspaceView {
         };
         let anchor = table.bounds;
         let viewport = window.bounds().size;
-        let top = toolbar_top(anchor, viewport.height);
+        let top = toolbar_top(anchor, viewport.height, self.look.frame);
         // Right-aligned to the grid, or left-aligned to it when the pill is the wider of
         // the two, and shifted rather than clipped at either edge of the window.
         let left = if WIDTH < anchor.size.width {
@@ -182,7 +182,7 @@ impl WorkspaceView {
             .h(HEIGHT)
             .px(px(4.))
             .gap(px(1.))
-            .shadow(popover_shadow())
+            .shadow(self.popover_shadow())
             // Clicks on the pill must not reach the note underneath.
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation());
         for (index, (id, label, edit)) in CONTROLS.into_iter().enumerate() {
@@ -192,7 +192,7 @@ impl WorkspaceView {
                         .w(px(1.))
                         .h(px(16.))
                         .mx(px(3.))
-                        .bg(self.border_color()),
+                        .bg(self.look.chrome.border),
                 );
             }
             // Only the alignment trio carries a state: it is segmented, and the caret's
@@ -214,9 +214,9 @@ impl WorkspaceView {
 
 /// Prefer the space above the table, then below it. A table taller than the
 /// viewport leaves neither space, so keep the controls inside the editor area.
-fn toolbar_top(anchor: Bounds<Pixels>, viewport_height: Pixels) -> Pixels {
-    let min_top = TOOLBAR_HEIGHT + GAP;
-    let max_top = (viewport_height - FOOTER_HEIGHT - GAP - HEIGHT).max(min_top);
+fn toolbar_top(anchor: Bounds<Pixels>, viewport_height: Pixels, frame: Frame) -> Pixels {
+    let min_top = frame.toolbar + GAP;
+    let max_top = (viewport_height - frame.footer - GAP - HEIGHT).max(min_top);
     let above = anchor.top() - HEIGHT - (TABLE_TOOLBAR_ROOM - HEIGHT).abs();
     let preferred = if above < min_top {
         anchor.bottom() + GAP
@@ -228,23 +228,28 @@ fn toolbar_top(anchor: Bounds<Pixels>, viewport_height: Pixels) -> Pixels {
 
 #[cfg(test)]
 mod tests {
-    use super::{FOOTER_HEIGHT, GAP, HEIGHT, TOOLBAR_HEIGHT, toolbar_top};
+    use super::{GAP, HEIGHT, toolbar_top};
+    use crate::{WorkspaceLayout, look::Frame};
     use gpui::{Bounds, point, px, size};
 
     #[test]
     fn tall_table_toolbar_stays_above_footer() {
         let height = px(700.);
         let table = Bounds::new(point(px(75.), px(0.)), size(px(300.), height));
-        let top = toolbar_top(table, height);
-        assert!(top >= TOOLBAR_HEIGHT + GAP);
-        assert_eq!(top + HEIGHT + GAP, height - FOOTER_HEIGHT);
+        for layout in [WorkspaceLayout::Floating, WorkspaceLayout::Inset] {
+            let frame = Frame::of(layout);
+            let top = toolbar_top(table, height, frame);
+            assert!(top >= frame.toolbar + GAP);
+            assert_eq!(top + HEIGHT + GAP, height - frame.footer);
+        }
     }
 
     #[test]
     fn table_toolbar_prefers_available_space_outside_grid() {
+        let frame = Frame::of(WorkspaceLayout::Floating);
         let table = Bounds::new(point(px(75.), px(200.)), size(px(300.), px(100.)));
-        assert!(toolbar_top(table, px(700.)) + HEIGHT <= table.top());
-        let table = Bounds::new(point(px(75.), TOOLBAR_HEIGHT), size(px(300.), px(100.)));
-        assert_eq!(toolbar_top(table, px(700.)), table.bottom() + GAP);
+        assert!(toolbar_top(table, px(700.), frame) + HEIGHT <= table.top());
+        let table = Bounds::new(point(px(75.), frame.toolbar), size(px(300.), px(100.)));
+        assert_eq!(toolbar_top(table, px(700.), frame), table.bottom() + GAP);
     }
 }

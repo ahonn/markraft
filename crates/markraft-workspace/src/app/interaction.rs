@@ -171,9 +171,9 @@ impl WorkspaceView {
     }
     pub(super) fn style_input(&mut self, cx: &mut Context<Self>) {
         if let Some(input) = &self.input {
-            input.editor.update(cx, |editor, cx| {
-                editor.set_style(query_style(self.dark), cx)
-            });
+            input
+                .editor
+                .update(cx, |editor, cx| editor.set_style(self.look.query(), cx));
         }
     }
     pub(super) fn reconcile_interaction(&mut self, window: &Window, cx: &mut Context<Self>) {
@@ -256,7 +256,7 @@ impl WorkspaceView {
         self.cancel_input(cx);
         let editor = cx.new(|cx| {
             EditorView::single_line(cx)
-                .with_style(query_style(self.dark))
+                .with_style(self.look.query())
                 .with_messages(self.i18n.editor_messages())
         });
         editor.update(cx, |editor, cx| {

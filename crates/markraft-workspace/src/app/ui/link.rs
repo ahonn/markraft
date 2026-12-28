@@ -27,7 +27,13 @@ impl WorkspaceView {
         } else {
             above
         };
-        let separator = || div().w(px(1.)).h(px(16.)).mx_1().bg(self.border_color());
+        let separator = || {
+            div()
+                .w(px(1.))
+                .h(px(16.))
+                .mx_1()
+                .bg(self.look.chrome.border)
+        };
         let contents = match mode {
             LinkPopover::Edit => div()
                 .flex()
@@ -72,7 +78,7 @@ impl WorkspaceView {
                         .w_0()
                         .truncate()
                         .text_size(px(13.))
-                        .text_color(self.muted())
+                        .text_color(self.look.chrome.muted)
                         .cursor_pointer()
                         .on_click(cx.listener(|this, _, window, cx| {
                             cx.stop_propagation();
@@ -126,10 +132,10 @@ impl WorkspaceView {
                 .flex()
                 .items_center()
                 .rounded(HEIGHT / 2.)
-                .bg(self.surface_color())
+                .bg(self.look.chrome.surface)
                 .border_1()
-                .border_color(self.border_color())
-                .shadow(popover_shadow())
+                .border_color(self.look.chrome.edge)
+                .shadow(self.popover_shadow())
                 // Clicks inside the pill must not reach the editor underneath.
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .child(contents),

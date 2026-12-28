@@ -26,7 +26,8 @@ impl WorkspaceView {
                 },
                 house,
                 options.preferences,
-            ),
+            )
+            .with_look(options.theme, options.layout),
             window,
             cx,
         );
@@ -70,7 +71,8 @@ impl WorkspaceView {
                 },
                 house,
                 options.preferences,
-            ),
+            )
+            .with_look(options.theme, options.layout),
             window,
             cx,
         );
@@ -138,6 +140,20 @@ impl WorkspaceView {
         cx.notify();
         Ok(())
     }
+    /// Change the colours of a workspace that is on screen. `None` returns to the
+    /// light and dark palettes.
+    pub fn set_theme(
+        &mut self,
+        theme: Option<crate::WorkspaceTheme>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.look.host() != theme {
+            self.look = Look::new(self.look.is_dark(), theme, self.look.layout);
+            self.apply_theme(window, cx);
+        }
+    }
+
     pub fn create_note(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.closing {
             self.new_note(window, cx);

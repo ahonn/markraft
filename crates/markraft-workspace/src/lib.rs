@@ -19,6 +19,7 @@ mod file_access;
 mod host;
 #[cfg_attr(not(feature = "unstable-standalone"), allow(dead_code))]
 mod instance;
+mod look;
 #[cfg(target_os = "macos")]
 #[cfg_attr(not(feature = "unstable-standalone"), allow(dead_code))]
 mod platform;
@@ -39,6 +40,7 @@ pub use app::WorkspaceView;
 pub use host::{
     PendingSave, WorkspaceError, WorkspaceEvent, WorkspaceOptions, WorkspaceSaveReceipt,
 };
+pub use look::{WorkspaceLayout, WorkspaceTheme};
 struct WorkspaceBindings;
 impl gpui::Global for WorkspaceBindings {}
 pub fn bind_workspace_keys(cx: &mut gpui::App) {

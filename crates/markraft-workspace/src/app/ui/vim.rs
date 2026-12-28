@@ -126,9 +126,9 @@ impl WorkspaceView {
                 .flex()
                 .items_center()
                 .rounded(px(4.))
-                .bg(self.hover_color())
+                .bg(self.look.chrome.hover)
                 .text_size(px(10.))
-                .text_color(self.muted())
+                .text_color(self.look.chrome.muted)
                 .child(label.to_owned()),
         )
     }

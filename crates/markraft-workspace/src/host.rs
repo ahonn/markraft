@@ -9,6 +9,10 @@ use std::path::PathBuf;
 pub struct WorkspaceOptions {
     pub cache_directory: Option<PathBuf>,
     pub preferences: EditorPreferences,
+    /// The host's own colours. They take the place of the light and dark palettes
+    /// and of the preference between the two.
+    pub theme: Option<crate::WorkspaceTheme>,
+    pub layout: crate::WorkspaceLayout,
 }
 #[derive(Clone)]
 #[non_exhaustive]

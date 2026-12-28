@@ -258,7 +258,7 @@ impl WorkspaceView {
         });
         Snapshot {
             i18n: self.i18n.clone(),
-            dark: self.dark,
+            dark: self.look.is_dark(),
             preferences: self.preferences.clone(),
             login: self.launch_at_login,
             folder: self.path.clone(),
@@ -476,7 +476,7 @@ const DAILY_FORMAT_PAD_X: f32 = 8.;
 /// The date format field: the note window's query field, on the Settings window's
 /// ground.
 fn daily_format_style(dark: bool) -> EditorStyle {
-    let mut style = crate::app::query_style(dark);
+    let mut style = Look::new(dark, None, Default::default()).query();
     style.background = Palette::new(dark).field;
     style
 }
@@ -723,7 +723,7 @@ impl SettingsView {
             let app = app.read(cx);
             (
                 app.notes.library.workspace.daily.format.clone(),
-                app.dark,
+                app.look.is_dark(),
                 app.i18n.clone(),
             )
         };
@@ -832,7 +832,10 @@ impl SettingsView {
     fn follow_daily_format(&mut self, app: &Entity<WorkspaceView>, cx: &mut Context<Self>) {
         let (format, dark) = {
             let app = app.read(cx);
-            (app.notes.library.workspace.daily.format.clone(), app.dark)
+            (
+                app.notes.library.workspace.daily.format.clone(),
+                app.look.is_dark(),
+            )
         };
         if dark != self.daily_format_dark {
             self.daily_format_dark = dark;

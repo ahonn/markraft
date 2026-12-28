@@ -11,9 +11,6 @@ const CAPSULES_SHOWN: usize = 2;
 /// A capsule's height. Its corner is half of this, so it reads as one of the
 /// rounded controls the chrome is made of.
 const CAPSULE_HEIGHT: Pixels = px(24.);
-/// How far the mode badge and the capsules beside it stand from the window's edge.
-/// The card they open is anchored to the same line.
-const CAPSULES_LEFT: Pixels = px(12.);
 /// The box a capsule's symbol is drawn into. A symbol carries its own margin, so a
 /// box the size of the label's type draws a glyph shorter than the label's capitals;
 /// this is measured against the 11px text beside it rather than set to match it.
@@ -62,31 +59,35 @@ impl WorkspaceView {
             .flex()
             .items_center()
             .rounded_full()
-            .bg(self.surface_color())
+            .bg(self.look.chrome.surface)
             .border_1()
-            .border_color(self.border_color())
+            .border_color(self.look.chrome.border)
     }
 
     /// Chrome uses a foreground tint rather than the stronger list selection fill.
     pub(super) fn chrome_fill(&self, opacity: f32) -> Hsla {
-        let mut color: Hsla = if self.dark {
-            rgb(0xffffff)
-        } else {
-            rgb(0x000000)
-        }
-        .into();
-        color.a = opacity;
-        color
+        self.look.chrome.tint.opacity(opacity)
     }
 
+    /// The ground of the corner buttons and the formatting toolbar.
     pub(super) fn chrome_capsule(&self) -> Div {
-        self.capsule().border_0().shadow(vec![BoxShadow {
-            color: self.chrome_fill(0.08),
-            offset: point(px(0.), px(0.)),
-            blur_radius: px(0.),
-            spread_radius: px(1.),
-            inset: true,
-        }])
+        let chrome = self.look.chrome;
+        let shadow = |color, drop, blur, spread, inset| BoxShadow {
+            color,
+            offset: point(px(0.), px(drop)),
+            blur_radius: px(blur),
+            spread_radius: px(spread),
+            inset,
+        };
+        let capsule = self.capsule().bg(chrome.raised).border_0();
+        if self.look.inset() {
+            capsule.shadow(vec![
+                shadow(chrome.lift, 1., 1.5, 0., false),
+                shadow(chrome.shine, 1., 0., 0., true),
+            ])
+        } else {
+            capsule.shadow(vec![shadow(chrome.shine, 0., 0., 1., true)])
+        }
     }
 
     fn format_divider(&self) -> Div {
@@ -223,8 +224,8 @@ impl WorkspaceView {
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         self.format_button_base(id, label, kind, intent, toggled, cx)
-            .hover(|s| s.bg(self.hover_color()))
-            .active(|s| s.bg(self.pressed_color()))
+            .hover(|s| s.bg(self.look.chrome.hover))
+            .active(|s| s.bg(self.look.chrome.pressed))
     }
 
     fn format_button_base(
@@ -249,11 +250,11 @@ impl WorkspaceView {
             intent,
             Intent::Table(TableEdit::DeleteTable | TableEdit::DeleteRow | TableEdit::DeleteColumn)
         ) {
-            self.danger()
+            self.look.chrome.danger
         } else if active {
-            self.control_text()
+            self.look.chrome.text
         } else {
-            self.muted()
+            self.look.chrome.muted
         };
         div()
             .id(id)
@@ -275,9 +276,9 @@ impl WorkspaceView {
             .flex()
             .items_center()
             .justify_center()
-            .rounded(ROW_RADIUS)
+            .rounded(self.look.frame.row_radius)
             .cursor_pointer()
-            .when(active || expanded, |s| s.bg(self.selected_color()))
+            .when(active || expanded, |s| s.bg(self.look.chrome.selected))
             // A tooltip beside an open menu only covers the menu.
             .when(!expanded && super::shows_tooltip(&intent), |s| {
                 s.tooltip(self.hint(label))
@@ -290,7 +291,7 @@ impl WorkspaceView {
             .child(icon(kind, ink))
             .when(menu.is_some(), |s| {
                 s.gap(px(2.))
-                    .child(sized_icon(Icon::ChevronDown, self.muted(), 12.))
+                    .child(sized_icon(Icon::ChevronDown, self.look.chrome.muted, 12.))
             })
     }
 
@@ -338,7 +339,8 @@ impl WorkspaceView {
             })
     }
 
-    /// The count and formatting toolbar share the center, while the toggle stays put.
+    /// The formatting toolbar takes the center, while the toggle stays put. The count
+    /// has the center until then in the floating layout, and the left in the inset one.
     /// Vim keeps a separate mode indicator on the left, compact in a narrow window.
     pub(super) fn footer(&self, count: String, viewport: Pixels, cx: &mut Context<Self>) -> Div {
         let editor = self.editor().read(cx);
@@ -352,8 +354,43 @@ impl WorkspaceView {
         // indicator and its gap needs some 22px more, which a 500px window has.
         let compact_vim = self.toolbar.shown()
             && (viewport < px(450.) || (!states.is_empty() && viewport < px(500.)));
+        let inset = self.look.inset();
+        let button = if inset { 30. } else { 32. };
+        let mut count =
+            (self.preferences.editor.show_word_count && !self.toolbar.shown()).then(|| {
+                div()
+                    .id("word-count")
+                    .debug_selector(|| "word-count".into())
+                    .role(Role::Button)
+                    .aria_label(self.i18n.text("surfaces.format.toggle-count"))
+                    .h(px(24.))
+                    .px_2()
+                    .flex()
+                    .items_center()
+                    .rounded(self.look.frame.row_radius)
+                    .text_size(px(12.))
+                    .text_color(self.look.chrome.muted)
+                    .cursor_pointer()
+                    .hover(|s| s.bg(self.look.chrome.hover))
+                    .active(|s| s.bg(self.look.chrome.pressed))
+                    // The footer floats over the editor. Keep this press from
+                    // moving its caret or starting a double-click selection.
+                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.intent(Intent::ToggleCount, window, cx)
+                    }))
+                    .child(count)
+                    .with_spring(
+                        "word-count-enter",
+                        SpringAnimation::new(super::FORMAT_SPRING)
+                            .to(true)
+                            .from(false)
+                            .playback(playback(reduce_motion)),
+                        |s, phase| s.opacity(phase.interpolate_clamped(0., 1.)),
+                    )
+            });
         div()
-            .h(FOOTER_HEIGHT)
+            .h(self.look.frame.footer)
             .flex_shrink_0()
             .relative()
             .flex()
@@ -362,83 +399,53 @@ impl WorkspaceView {
             .child(
                 div()
                     .absolute()
-                    .left(CAPSULES_LEFT)
+                    .left(self.look.frame.footer_left)
                     .flex()
                     .items_center()
                     .gap(px(4.))
+                    // The inset footer has nothing of the note's to stay clear of, so
+                    // the count starts the row instead of standing in its middle.
+                    .children(count.take_if(|_| inset))
                     .children(self.vim_badge(compact_vim))
                     .children(self.status_capsules(&states, cx)),
             )
-            .when(
-                self.preferences.editor.show_word_count && !self.toolbar.shown(),
-                |s| {
-                    s.child(
-                        div()
-                            .id("word-count")
-                            .debug_selector(|| "word-count".into())
-                            .role(Role::Button)
-                            .aria_label(self.i18n.text("surfaces.format.toggle-count"))
-                            .h(px(24.))
-                            .px_2()
-                            .flex()
-                            .items_center()
-                            .rounded(ROW_RADIUS)
-                            .text_size(px(12.))
-                            .text_color(self.muted())
-                            .cursor_pointer()
-                            .hover(|s| s.bg(self.hover_color()))
-                            .active(|s| s.bg(self.pressed_color()))
-                            // The footer floats over the editor. Keep this press from
-                            // moving its caret or starting a double-click selection.
-                            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                            .on_click(cx.listener(|this, _, window, cx| {
-                                this.intent(Intent::ToggleCount, window, cx)
-                            }))
-                            .child(count)
-                            .with_spring(
-                                "word-count-enter",
-                                SpringAnimation::new(super::FORMAT_SPRING)
-                                    .to(true)
-                                    .from(false)
-                                    .playback(playback(reduce_motion)),
-                                |s, phase| s.opacity(phase.interpolate_clamped(0., 1.)),
-                            ),
-                    )
-                },
-            )
+            .children(count)
             .child(
                 div()
                     .absolute()
-                    .right(px(8.))
+                    .right(px(if inset { 14. } else { 8. }))
                     .child(
-                        self.chrome_capsule().size(px(32.)).justify_center().child(
-                            self.icon_button(
-                                "format-toolbar-toggle",
-                                if self.toolbar.shown() {
-                                    self.i18n.text("surfaces.format.hide-toolbar")
-                                } else {
-                                    self.i18n.text("surfaces.format.show-toolbar")
-                                },
-                                if self.toolbar.shown() {
-                                    Icon::Close
-                                } else {
-                                    Icon::Text
-                                },
-                                Intent::ToggleFormatToolbar,
-                                cx,
-                            )
-                            .debug_selector(|| "format-toolbar-toggle".into())
-                            .size(px(32.))
-                            .rounded_full()
-                            .opacity(1.)
-                            .aria_expanded(self.toolbar.shown()),
-                        ),
+                        self.chrome_capsule()
+                            .size(px(button))
+                            .justify_center()
+                            .child(
+                                self.icon_button(
+                                    "format-toolbar-toggle",
+                                    if self.toolbar.shown() {
+                                        self.i18n.text("surfaces.format.hide-toolbar")
+                                    } else {
+                                        self.i18n.text("surfaces.format.show-toolbar")
+                                    },
+                                    if self.toolbar.shown() {
+                                        Icon::Close
+                                    } else {
+                                        Icon::Text
+                                    },
+                                    Intent::ToggleFormatToolbar,
+                                    cx,
+                                )
+                                .debug_selector(|| "format-toolbar-toggle".into())
+                                .size(px(button))
+                                .rounded_full()
+                                .opacity(1.)
+                                .aria_expanded(self.toolbar.shown()),
+                            ),
                     )
                     .with_spring(
                         "format-toggle-fade",
                         // The close button follows window hover even while the
                         // center formatting toolbar remains expanded.
-                        Self::chrome_spring(self.presence.pointer_inside(), reduce_motion),
+                        Self::chrome_spring(self.corner_buttons_visible(), reduce_motion),
                         |s, phase| s.opacity(phase.interpolate_clamped(0., 1.)),
                     ),
             )
@@ -621,7 +628,7 @@ impl WorkspaceView {
                     .bg(self.chrome_fill(0.05))
                     .text_size(px(11.))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(self.muted())
+                    .text_color(self.look.chrome.muted)
                     .child(self.i18n.text_with(
                         "surfaces.file.more",
                         &[("count", &(states.len() - shown).to_string())],
@@ -641,11 +648,18 @@ impl WorkspaceView {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let urgent = state.urgent || lit;
-        let ink = if urgent { self.danger() } else { self.muted() };
+        let ink = if urgent {
+            self.look.chrome.danger
+        } else {
+            self.look.chrome.muted
+        };
         // A refusal is not a hover, so it is not drawn as one: an urgent capsule
         // takes the colour destructive controls use.
         let (resting, attention) = if urgent {
-            (self.danger().opacity(0.16), self.danger().opacity(0.28))
+            (
+                self.look.chrome.danger.opacity(0.16),
+                self.look.chrome.danger.opacity(0.28),
+            )
         } else {
             (self.chrome_fill(0.05), self.chrome_fill(0.12))
         };
@@ -712,25 +726,25 @@ impl WorkspaceView {
             div()
                 .id("file-status-card")
                 .absolute()
-                .bottom(FOOTER_HEIGHT)
+                .bottom(self.look.frame.footer)
                 // Flush with the capsules it belongs to, which start at the footer's
                 // own left inset.
-                .left(CAPSULES_LEFT)
+                .left(self.look.frame.footer_left)
                 .w(width)
                 .max_h(room)
                 .flex()
                 .flex_col()
-                .rounded(POPOVER_RADIUS)
-                .bg(self.surface_color())
+                .rounded(self.look.frame.popover_radius)
+                .bg(self.look.chrome.surface)
                 .border_1()
-                .border_color(self.border_color())
-                .shadow(popover_shadow())
+                .border_color(self.look.chrome.edge)
+                .shadow(self.popover_shadow())
                 .occlude()
                 .overflow_hidden()
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .on_mouse_down_out(cx.listener(|this, event: &MouseDownEvent, window, cx| {
                     // The capsules close the card themselves; preserve their click.
-                    if event.position.y < window.bounds().size.height - FOOTER_HEIGHT {
+                    if event.position.y < window.bounds().size.height - this.look.frame.footer {
                         this.close_popover(cx);
                         this.focus_editor(window, cx);
                         cx.notify();
@@ -748,9 +762,9 @@ impl WorkspaceView {
                         .flex_col()
                         .children(states.iter().enumerate().map(|(index, state)| {
                             let ink = if state.urgent {
-                                self.danger()
+                                self.look.chrome.danger
                             } else {
-                                self.muted()
+                                self.look.chrome.muted
                             };
                             div()
                                 .flex()
@@ -759,7 +773,7 @@ impl WorkspaceView {
                                 .px(px(12.))
                                 .py(px(12.))
                                 .when(index < last, |s| {
-                                    s.border_b_1().border_color(self.border_color())
+                                    s.border_b_1().border_color(self.look.chrome.border)
                                 })
                                 .child(
                                     div()
@@ -779,7 +793,7 @@ impl WorkspaceView {
                                     div()
                                         .text_size(px(12.))
                                         .line_height(px(17.))
-                                        .text_color(self.control_text())
+                                        .text_color(self.look.chrome.text)
                                         .child(state.detail.clone()),
                                 )
                                 .when(!state.actions.is_empty(), |s| {
@@ -811,8 +825,8 @@ impl WorkspaceView {
             _ => toolbar_left,
         }
         .clamp(px(8.), viewport - width - px(8.));
-        let height =
-            (px(10.) + ROW_HEIGHT * items.len() as f32).min(window.bounds().size.height - px(100.));
+        let height = (px(10.) + self.look.frame.row_height * items.len() as f32)
+            .min(window.bounds().size.height - px(100.));
         let total = items.len();
         let mut list = div()
             .id("format-menu-items")
@@ -838,16 +852,18 @@ impl WorkspaceView {
                     } else {
                         accesskit::Toggled::False
                     })
-                    .h(ROW_HEIGHT)
+                    .h(self.look.frame.row_height)
                     .px_2()
                     .flex()
                     .items_center()
                     .gap_2()
-                    .rounded(ROW_RADIUS)
+                    .rounded(self.look.frame.row_radius)
                     .text_size(px(13.))
                     .cursor_pointer()
-                    .when(index == self.format.row(), |s| s.bg(self.selected_color()))
-                    .active(|s| s.bg(self.pressed_color()))
+                    .when(index == self.format.row(), |s| {
+                        s.bg(self.look.chrome.selected)
+                    })
+                    .active(|s| s.bg(self.look.chrome.pressed))
                     .on_mouse_move(cx.listener(move |this, _, _, cx| {
                         if this.format.row() != index {
                             this.format.point_at(index);
@@ -866,11 +882,9 @@ impl WorkspaceView {
                         cx.stop_propagation();
                         this.intent(intent.clone(), window, cx)
                     }))
-                    .child(
-                        div()
-                            .w(px(14.))
-                            .when(checked, |s| s.child(icon(Icon::Check, self.control_text()))),
-                    )
+                    .child(div().w(px(14.)).when(checked, |s| {
+                        s.child(icon(Icon::Check, self.look.chrome.text))
+                    }))
                     .child(div().flex_1().child(label))
                     .child(self.shortcut(hint)),
             );
@@ -878,22 +892,22 @@ impl WorkspaceView {
         div()
             .id("format-menu")
             .absolute()
-            .bottom(px(48.))
+            .bottom(self.look.frame.footer)
             .left(left)
             .w(width)
             .h(height)
-            .rounded(POPOVER_RADIUS)
-            .bg(self.surface_color())
+            .rounded(self.look.frame.popover_radius)
+            .bg(self.look.chrome.surface)
             .border_1()
-            .border_color(self.border_color())
-            .shadow(popover_shadow())
+            .border_color(self.look.chrome.edge)
+            .shadow(self.popover_shadow())
             .occlude()
             .overflow_hidden()
             // Preserve the editor selection until the chosen format is applied.
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_mouse_down_out(cx.listener(|this, event: &MouseDownEvent, window, cx| {
                 // Footer controls switch or close menus themselves; preserve their click.
-                if event.position.y < window.bounds().size.height - FOOTER_HEIGHT {
+                if event.position.y < window.bounds().size.height - this.look.frame.footer {
                     this.close_popover(cx);
                     this.focus_editor(window, cx);
                     cx.notify();

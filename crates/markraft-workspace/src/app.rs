@@ -35,6 +35,7 @@ mod rename;
 mod ui;
 
 use crate::doc;
+use crate::look::{Chrome, Frame, Look};
 use crate::{
     instance::Instance,
     persistence::{Event, Persistence, Saved},
@@ -213,7 +214,8 @@ pub struct WorkspaceView {
     format: Cursor,
     /// Where the file status card is scrolled, when its states outgrow the window.
     file_status_scroll: ScrollHandle,
-    dark: bool,
+    /// The colours and the arrangement everything is drawn with.
+    look: Look,
 
     /// What the `[[` menu offers and what the editor asks about each link it
     /// draws, and whether either is out of date.
@@ -277,6 +279,8 @@ pub(crate) struct Parts {
     preferences: Preferences,
     error: Option<Message>,
     services: Services,
+    theme: Option<crate::WorkspaceTheme>,
+    layout: crate::WorkspaceLayout,
 }
 impl Parts {
     /// The parts of the standalone application's view over a Markdown folder.
@@ -303,6 +307,8 @@ impl Parts {
             house,
             error: None,
             services,
+            theme: None,
+            layout: Default::default(),
         }
     }
     /// The parts of a view in a host's window. The host keeps the preferences.
@@ -322,7 +328,18 @@ impl Parts {
             preferences: Preferences::embedded(preferences),
             error: None,
             services: Services::Embedded,
+            theme: None,
+            layout: Default::default(),
         }
+    }
+    pub(in crate::app) fn with_look(
+        mut self,
+        theme: Option<crate::WorkspaceTheme>,
+        layout: crate::WorkspaceLayout,
+    ) -> Self {
+        self.theme = theme;
+        self.layout = layout;
+        self
     }
     /// Show `error`, found on the way to the first window, once the view is up.
     pub(crate) fn with_error(mut self, error: Option<Message>) -> Self {
@@ -342,6 +359,8 @@ impl WorkspaceView {
             preferences,
             error,
             services,
+            theme,
+            layout,
         } = parts;
         let (platform, updater, instance, embedded): (_, Updater, Instance, _) = match services {
             Services::Embedded => (
@@ -363,6 +382,7 @@ impl WorkspaceView {
             window.appearance(),
             WindowAppearance::Dark | WindowAppearance::VibrantDark
         ));
+        let look = Look::new(dark, theme, layout);
         let mut platform_error = None;
         let platform = match platform {
             None => None,
@@ -437,7 +457,7 @@ impl WorkspaceView {
         apply_markdown_style(&house, &preferences);
         let find_editor = cx.new(|cx| {
             let mut editor = EditorView::single_line(cx)
-                .with_style(query_style(dark))
+                .with_style(look.query())
                 .with_messages(i18n.editor_messages());
             editor.set_placeholder(i18n.text("input.find"), cx);
             editor.set_aria_label(i18n.text("input.find-in-note"), cx);
@@ -445,7 +465,7 @@ impl WorkspaceView {
         });
         let replace_editor = cx.new(|cx| {
             let mut editor = EditorView::single_line(cx)
-                .with_style(query_style(dark))
+                .with_style(look.query())
                 .with_messages(i18n.editor_messages());
             editor.set_placeholder(i18n.text("input.replace-with"), cx);
             editor.set_aria_label(i18n.text("input.replace-with"), cx);
@@ -515,7 +535,7 @@ impl WorkspaceView {
             counted: Default::default(),
             format: Cursor::default(),
             file_status_scroll: ScrollHandle::new(),
-            dark,
+            look,
             presence: Presence::new(pointer_inside, window.is_window_active()),
             window_size: WindowSize::new(window.bounds().size),
             _poll: poll,
@@ -911,6 +931,11 @@ impl WorkspaceView {
         let busy =
             self.interaction.panel() != Panel::Editor || self.interaction.format_menu().is_some();
         self.presence.at_window(busy)
+    }
+    /// The corner buttons cover the note in the floating layout, so they stay only
+    /// while the pointer could reach for them.
+    fn corner_buttons_visible(&self) -> bool {
+        self.look.inset() || self.presence.pointer_inside()
     }
     /// Critically damped: chrome fades without overshoot, and a reversal while the
     /// pointer crosses the window edge continues from the current opacity. Reduced
@@ -1814,10 +1839,11 @@ impl WorkspaceView {
         cx.notify();
     }
     fn apply_theme(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.dark = self.preferences.editor.dark_mode.unwrap_or(matches!(
+        let dark = self.preferences.editor.dark_mode.unwrap_or(matches!(
             window.appearance(),
             WindowAppearance::Dark | WindowAppearance::VibrantDark
         ));
+        self.look = Look::new(dark, self.look.host(), self.look.layout);
         self.restyle_editors(cx);
         self.style_input(cx);
         cx.notify();
@@ -1926,7 +1952,7 @@ impl WorkspaceView {
     #[cfg(test)]
     #[cfg_attr(coverage_nightly, coverage(off))]
     pub(crate) fn test_dark(&self) -> bool {
-        self.dark
+        self.look.is_dark()
     }
     /// Every open note's editor, the active one among them.
     #[cfg(test)]
@@ -1967,7 +1993,7 @@ impl WorkspaceView {
     /// paragraph spacing the preferences ask for.
     fn editor_style(&self) -> EditorStyle {
         let preferences = &self.preferences;
-        let mut style = scaled(notes_style(self.dark), preferences.editor.text_size);
+        let mut style = scaled(self.look.note(), preferences.editor.text_size);
         style.table_toolbar_room = ui::table::TABLE_TOOLBAR_ROOM;
         style.font_family = preferences.editor.font.family().into();
         style.line_height_ratio = preferences.editor.line_height.ratio();
@@ -2001,10 +2027,10 @@ impl WorkspaceView {
                 .update(cx, |e, cx| e.set_style(style.clone(), cx));
         }
         self.find_editor.update(cx, |editor, cx| {
-            editor.set_style(query_style(self.dark), cx);
+            editor.set_style(self.look.query(), cx);
         });
         self.replace_editor.update(cx, |editor, cx| {
-            editor.set_style(query_style(self.dark), cx);
+            editor.set_style(self.look.query(), cx);
         });
     }
     /// ⌘L: a link under the caret shows its actions, anything else asks for an address.
@@ -3128,9 +3154,6 @@ fn folder_label(root: &std::path::Path, relative: &std::path::Path) -> String {
     }
 }
 
-/// Heights of the toolbar and footer, which float over the top and bottom of the note.
-const TOOLBAR_HEIGHT: Pixels = px(52.);
-const FOOTER_HEIGHT: Pixels = px(48.);
 /// Characters a live Browse row's second line holds at 12px. The card is a fixed
 /// width and every live row keeps 60px clear for its buttons, which leaves about
 /// 226px; measured on a real run the line averages 6px a character.
@@ -3201,28 +3224,6 @@ fn scaled(mut style: EditorStyle, size: f32) -> EditorStyle {
     style
 }
 
-fn notes_style(dark: bool) -> EditorStyle {
-    let mut style = if dark {
-        EditorStyle::notes_dark()
-    } else {
-        EditorStyle::notes()
-    };
-    // The whole toolbar height, so a block that runs under it — a code block's header
-    // bar, a heading — is scrolled clear of the capsule rather than behind it.
-    style.top_overlay = TOOLBAR_HEIGHT;
-    style.bottom_overlay = FOOTER_HEIGHT;
-    style
-}
-fn query_style(dark: bool) -> EditorStyle {
-    let mut style = notes_style(dark);
-    style.background = if dark { rgb(0x2e2f33) } else { rgb(0xf8f8f8) }.into();
-    style.body_size = px(13.);
-    style.padding = px(0.);
-    style.paragraph_gap = px(0.);
-    style.top_overlay = px(0.);
-    style.bottom_overlay = px(0.);
-    style
-}
 pub fn bind_app_keys(cx: &mut App) {
     cx.bind_keys([
         KeyBinding::new("up", markraft_gpui::Up, Some("WorkspaceView")),
@@ -3387,7 +3388,7 @@ mod tests {
     // Not a glob: `gpui::prelude` carries a `test` attribute of its own, and these
     // are ordinary unit tests.
     use super::{
-        classify_drop, folder_label, linked_file, location_budget, note_location, notes_style,
+        Look, classify_drop, folder_label, linked_file, location_budget, note_location,
         refusal_message, resolve_wiki_link, scaled, shorten_location, wiki_link_page,
     };
     use std::{
@@ -3709,11 +3710,14 @@ mod tests {
 
     #[test]
     fn a_larger_text_size_scales_the_whole_page() {
-        let base = notes_style(false);
-        let same = scaled(notes_style(false), f32::from(base.body_size));
+        let base = Look::new(false, None, Default::default()).note();
+        let same = scaled(
+            Look::new(false, None, Default::default()).note(),
+            f32::from(base.body_size),
+        );
         assert_eq!(same.heading_sizes, base.heading_sizes);
 
-        let large = scaled(notes_style(false), 21.);
+        let large = scaled(Look::new(false, None, Default::default()).note(), 21.);
         assert_eq!(large.body_size, gpui::px(21.));
         assert_eq!(large.heading_sizes[0], gpui::px(39.));
         assert_eq!(large.paragraph_gap, gpui::px(15.));

@@ -531,7 +531,7 @@ pub(crate) fn open_backend(
     open_backend_with(cx, backend, crate::WorkspaceOptions::default())
 }
 
-fn open_backend_with(
+pub(crate) fn open_backend_with(
     cx: &mut TestAppContext,
     backend: Box<dyn markraft_notes::NotesBackend>,
     options: crate::WorkspaceOptions,

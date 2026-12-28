@@ -3088,9 +3088,11 @@ impl Render for EditorView {
                 this.rehover.set(true);
             }))
             .p(self.style().padding)
+            .px(self.style().padding + self.style().side_padding)
             .pt(self.style().padding + self.style().top_overlay)
             .pb(self.style().padding + self.style().bottom_overlay)
             .bg(self.style().background)
+            .rounded(self.style().background_radius)
             .text_color(self.style().text)
             .child(EditorSurface {
                 editor: cx.entity(),

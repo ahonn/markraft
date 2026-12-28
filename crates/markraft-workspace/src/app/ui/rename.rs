@@ -25,12 +25,16 @@ impl WorkspaceView {
             .unwrap_or_default();
         let width = WIDTH.min(window.bounds().size.width - px(16.));
         let left = (window.bounds().size.width - width) / 2.;
-        let separator = div().w(px(1.)).h(px(16.)).mx_1().bg(self.border_color());
+        let separator = div()
+            .w(px(1.))
+            .h(px(16.))
+            .mx_1()
+            .bg(self.look.chrome.border);
         Some(
             div()
                 .id("rename-pill")
                 .absolute()
-                .top(TOOLBAR_HEIGHT - px(10.))
+                .top(self.look.frame.toolbar - px(10.))
                 .left(left)
                 .w(width)
                 .h(HEIGHT)
@@ -39,10 +43,10 @@ impl WorkspaceView {
                 .flex()
                 .items_center()
                 .rounded(HEIGHT / 2.)
-                .bg(self.surface_color())
+                .bg(self.look.chrome.surface)
                 .border_1()
-                .border_color(self.border_color())
-                .shadow(popover_shadow())
+                .border_color(self.look.chrome.edge)
+                .shadow(self.popover_shadow())
                 .occlude()
                 // Clicks inside the pill must not reach the editor underneath.
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
@@ -50,7 +54,7 @@ impl WorkspaceView {
                     // The title closes the pill itself; closing it here as well would
                     // let that same click open it again.
                     let edge = window.bounds().size.width - TITLE_INSET;
-                    let on_title = event.position.y < TOOLBAR_HEIGHT - px(10.)
+                    let on_title = event.position.y < this.look.frame.toolbar - px(10.)
                         && (TITLE_INSET..edge).contains(&event.position.x);
                     if !on_title {
                         this.close_rename(window, cx);
@@ -69,7 +73,7 @@ impl WorkspaceView {
                         .flex_none()
                         .pl(px(4.))
                         .text_size(px(13.))
-                        .text_color(self.muted())
+                        .text_color(self.look.chrome.muted)
                         .child(extension),
                 )
                 .child(separator)

@@ -403,14 +403,18 @@ pub(super) fn paint_marker(
             }
             window.paint_quad(quad(
                 bounds,
-                px(3.),
+                style.task_radius,
                 if *checked {
-                    style.marker
+                    style.task_fill
                 } else {
                     style.background
                 },
                 px(1.),
-                style.marker,
+                if *checked {
+                    style.task_fill
+                } else {
+                    style.task_border
+                },
                 BorderStyle::Solid,
             ));
             if *checked {
@@ -420,7 +424,7 @@ pub(super) fn paint_marker(
                 path.line_to(origin + point(px(6.), px(10.)));
                 path.line_to(origin + point(px(11.), px(4.)));
                 if let Ok(path) = path.build() {
-                    window.paint_path(path, rgb(0xffffff));
+                    window.paint_path(path, style.task_check);
                 }
             }
         }

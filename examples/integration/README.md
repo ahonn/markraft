@@ -10,6 +10,7 @@ This directory is a separate Cargo workspace. Its packages use public crate inte
 
 Both programs accept `--storage markdown` or `--storage sqlite`.
 Markdown is the default.
+Pass `--theme light` or `--theme dark` to the workspace consumer to give it colours of the host's own and the inset layout.
 Both programs use temporary data directories.
 SQLite mode stores note content in `notes.sqlite3`, without Markdown copies.
 The graphical host also creates a temporary cache directory.

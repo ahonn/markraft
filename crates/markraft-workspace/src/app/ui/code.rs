@@ -95,7 +95,7 @@ impl WorkspaceView {
         let empty = languages.is_empty();
         let viewport = window.bounds().size;
         let width = px(248.).min((viewport.width - px(16.)).max(px(0.)));
-        let height = (px(48.) + ROW_HEIGHT * languages.len().max(1) as f32)
+        let height = (px(48.) + self.look.frame.row_height * languages.len().max(1) as f32)
             .min(px(304.))
             .min((viewport.height - px(52.)).max(px(0.)));
         let left = (anchor.right() - width)
@@ -134,18 +134,18 @@ impl WorkspaceView {
                     } else {
                         accesskit::Toggled::False
                     })
-                    .h(ROW_HEIGHT)
+                    .h(self.look.frame.row_height)
                     .px_2()
                     .flex()
                     .items_center()
                     .gap_2()
-                    .rounded(ROW_RADIUS)
+                    .rounded(self.look.frame.row_radius)
                     .text_size(px(13.))
                     .cursor_pointer()
                     .when(index == self.code_language.row(), |s| {
-                        s.bg(self.selected_color())
+                        s.bg(self.look.chrome.selected)
                     })
-                    .active(|s| s.bg(self.pressed_color()))
+                    .active(|s| s.bg(self.look.chrome.pressed))
                     .on_mouse_move(cx.listener(move |this, _, _, cx| {
                         if this.code_language.row() != index {
                             this.code_language.point_at(index);
@@ -164,21 +164,19 @@ impl WorkspaceView {
                         cx.stop_propagation();
                         this.apply_code_language(language, window, cx);
                     }))
-                    .child(
-                        div()
-                            .w(px(14.))
-                            .when(checked, |s| s.child(icon(Icon::Check, self.control_text()))),
-                    )
+                    .child(div().w(px(14.)).when(checked, |s| {
+                        s.child(icon(Icon::Check, self.look.chrome.text))
+                    }))
                     .child(label),
             );
         }
         if empty {
             list = list.child(
                 div()
-                    .h(ROW_HEIGHT)
+                    .h(self.look.frame.row_height)
                     .px_2()
                     .text_size(px(13.))
-                    .text_color(self.muted())
+                    .text_color(self.look.chrome.muted)
                     .child(self.i18n.text("surfaces.code.no-matches")),
             );
         }
@@ -192,11 +190,11 @@ impl WorkspaceView {
                 .h(height)
                 .flex()
                 .flex_col()
-                .rounded(POPOVER_RADIUS)
-                .bg(self.surface_color())
+                .rounded(self.look.frame.popover_radius)
+                .bg(self.look.chrome.surface)
                 .border_1()
-                .border_color(self.border_color())
-                .shadow(popover_shadow())
+                .border_color(self.look.chrome.edge)
+                .shadow(self.popover_shadow())
                 .occlude()
                 .overflow_hidden()
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
@@ -214,7 +212,7 @@ impl WorkspaceView {
                         .flex()
                         .items_center()
                         .border_b_1()
-                        .border_color(self.border_color())
+                        .border_color(self.look.chrome.border)
                         .child(self.query_field(cx).h(query_height)),
                 )
                 .child(list)
