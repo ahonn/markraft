@@ -387,3 +387,20 @@ fn restoring_the_defaults_brings_every_shortcut_back(cx: &mut TestAppContext) {
     h.keys("cmd-a cmd-b");
     assert_eq!(h.markdown(), "**word**");
 }
+
+// Pinning has a shortcut that goes both ways, and it can be changed like the others.
+#[gpui::test]
+fn the_pin_shortcut_pins_and_unpins_the_note(cx: &mut TestAppContext) {
+    let mut h = open(cx, |_| {});
+    h.type_text("word");
+    h.keys("cmd-shift-p");
+    assert!(h.active_note().pinned);
+    h.keys("cmd-shift-p");
+    assert!(!h.active_note().pinned);
+    assign(&mut h, "pin-note", &["ctrl-alt-j"]);
+    h.keys("cmd-shift-p");
+    assert!(!h.active_note().pinned, "the old shortcut does nothing");
+    h.keys("ctrl-alt-j");
+    assert!(h.active_note().pinned);
+    assert_eq!(h.markdown(), "word");
+}
