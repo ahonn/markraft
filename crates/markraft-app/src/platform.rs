@@ -52,7 +52,7 @@ pub struct Platform {
     tray: TrayIcon,
     hotkeys: GlobalHotKeyManager,
     /// The registered chord of each [`Shortcut`], by its index.
-    shortcuts: [Option<HotKey>; 3],
+    shortcuts: [Option<HotKey>; Shortcut::ALL.len()],
     /// Whether the shortcuts have been let go of while the Settings window records a
     /// new one, so the chord being recorded is not taken by a running shortcut.
     suspended: bool,
@@ -107,7 +107,7 @@ impl Platform {
         let mut platform = Self {
             tray,
             hotkeys,
-            shortcuts: [None; 3],
+            shortcuts: [None; Shortcut::ALL.len()],
             suspended: false,
             menu_actions,
             menu_items: vec![
@@ -447,6 +447,7 @@ impl Platform {
                     Shortcut::Toggle => PlatformEvent::Toggle,
                     Shortcut::NewNote => PlatformEvent::NewNote,
                     Shortcut::DailyNote => PlatformEvent::DailyNote,
+                    Shortcut::Inbox => PlatformEvent::Inbox,
                 });
             }
         }

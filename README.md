@@ -38,6 +38,7 @@ Press <kbd>⌥N</kbd> in any app to write, and again to put it away. Markraft ke
 - **Tables, links and more.** Tables edited cell by cell, task lists, `[[wiki links]]` with completion, callouts, footnotes, images and highlighted code blocks.
 - **Math.** LaTeX formulas, `$…$` inline and `$$…$$` as blocks, rendered offline through [RaTeX](https://github.com/erweixin/RaTeX), with optional equation numbers and references.
 - **Plain files.** Each note is a `.md` file. A save rewrites only the lines you edited and leaves the rest of the file unchanged.
+- **Inbox.** A hotkey opens one note with an entry already started, stamped with the date and time. Type, then <kbd>Esc</kbd>. The note, the entry format and where entries go are in Settings → Files; the hotkey is in Settings → Shortcuts.
 - **Keyboard.** <kbd>⌘K</kbd> lists every action with its shortcut, <kbd>/</kbd> inserts a block, and vim mode can be turned on in Settings.
 - **Context menu.** Right-click or Control-click to edit the selection, paste plain text or Markdown, and work with links, code blocks and tables using a native macOS menu.
 - **Native.** Written in Rust and drawn with [GPUI](https://www.gpui.rs), without a web view.

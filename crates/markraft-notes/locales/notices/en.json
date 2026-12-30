@@ -81,6 +81,8 @@
   "chrome.unreadable-file": "This file cannot be edited",
   "notice.daily-template-missing": "The daily note template “%{name}” couldn't be read, so the note starts empty.",
   "notice.daily-failed": "The daily note couldn't be made: %{error}",
+  "notice.folder-inbox": "Open a folder to use the inbox.",
+  "notice.inbox-failed": "The inbox note couldn't be made: %{error}",
   "notice.folder-daily": "Open a folder to use daily notes.",
   "notice.choose-markdown-inside": "Choose a Markdown file inside the notes folder.",
   "dialog.daily-folder": "Daily Notes Folder",

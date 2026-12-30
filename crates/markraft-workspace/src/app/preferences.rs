@@ -86,6 +86,9 @@ impl WorkspaceView {
         if before.daily_note_hotkey != now.daily_note_hotkey {
             self.apply_shortcut(Shortcut::DailyNote, before);
         }
+        if before.inbox_hotkey != now.inbox_hotkey {
+            self.apply_shortcut(Shortcut::Inbox, before);
+        }
         // A host's keymap is its own, so only the application's window changes one.
         if before.shortcuts != now.shortcuts && !self.embedded {
             crate::shortcuts::apply(&now.shortcuts, cx);
@@ -247,7 +250,7 @@ impl WorkspaceView {
     /// known from here, and the chord just recorded must not wipe it.
     fn keep_shortcut_errors(
         &mut self,
-        earlier: [Option<crate::locale::Message>; 3],
+        earlier: [Option<crate::locale::Message>; Shortcut::ALL.len()],
         before: &Preferences,
     ) {
         for (which, error) in Shortcut::ALL.into_iter().zip(earlier) {
@@ -268,7 +271,7 @@ impl WorkspaceView {
         let defaults = Preferences::default();
         let before = self.preferences.clone();
         self.preferences.shortcuts.clear();
-        // Let go of all three first: one may hold another's default.
+        // Let go of them all first: one may hold another's default.
         for which in Shortcut::ALL {
             if crate::shortcuts::global(&before, which)
                 != crate::shortcuts::global(&defaults, which)
@@ -316,6 +319,7 @@ impl WorkspaceView {
             Shortcut::Toggle => self.preferences.hotkey.clone(),
             Shortcut::NewNote => self.preferences.new_note_hotkey.clone(),
             Shortcut::DailyNote => self.preferences.daily_note_hotkey.clone(),
+            Shortcut::Inbox => self.preferences.inbox_hotkey.clone(),
         };
         match platform.set_shortcut(which, &value) {
             Ok(()) => {
@@ -333,6 +337,10 @@ impl WorkspaceView {
                         .preferences
                         .daily_note_hotkey
                         .clone_from(&before.daily_note_hotkey),
+                    Shortcut::Inbox => self
+                        .preferences
+                        .inbox_hotkey
+                        .clone_from(&before.inbox_hotkey),
                 }
                 self.settings_errors.shortcuts[index] = Some(error);
             }

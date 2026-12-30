@@ -81,6 +81,8 @@
   "chrome.unreadable-file": "이 파일은 편집할 수 없습니다",
   "notice.daily-template-missing": "일일 노트 템플릿 ‘%{name}’을(를) 읽을 수 없어 빈 노트로 시작합니다.",
   "notice.daily-failed": "일일 노트를 만들 수 없습니다: %{error}",
+  "notice.folder-inbox": "수신함을 사용하려면 폴더를 여세요.",
+  "notice.inbox-failed": "수신함 노트를 만들 수 없습니다: %{error}",
   "notice.folder-daily": "일일 노트를 사용하려면 폴더를 여세요.",
   "notice.choose-markdown-inside": "노트 폴더 안에 있는 Markdown 파일을 선택하세요.",
   "dialog.daily-folder": "일일 노트 폴더",

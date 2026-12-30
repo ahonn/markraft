@@ -71,6 +71,7 @@ fn owner_label(owner: Owner, i18n: &I18n) -> String {
         Owner::Global(Shortcut::Toggle) => "settings.show-and-hide",
         Owner::Global(Shortcut::NewNote) => "settings.new-note",
         Owner::Global(Shortcut::DailyNote) => "settings.daily-note",
+        Owner::Global(Shortcut::Inbox) => "settings.inbox",
         command => command.label(),
     })
 }

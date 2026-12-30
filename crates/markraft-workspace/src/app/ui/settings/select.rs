@@ -17,7 +17,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 /// Every pop-up button the pages hold. Each has its own place in the focus order.
-const IDS: [&str; 19] = [
+const IDS: [&str; 20] = [
     "summon",
     "language",
     "line-width",
@@ -29,6 +29,7 @@ const IDS: [&str; 19] = [
     "image-folder",
     "daily-folder",
     "daily-template",
+    "inbox-position",
     "font",
     "line-height",
     "paragraph-spacing",

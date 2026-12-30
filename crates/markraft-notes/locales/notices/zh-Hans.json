@@ -81,6 +81,8 @@
   "chrome.unreadable-file": "无法编辑此文件",
   "notice.daily-template-missing": "无法读取日记模板“%{name}”，这篇日记将从空白开始。",
   "notice.daily-failed": "无法创建日记：%{error}",
+  "notice.folder-inbox": "请打开文件夹以使用收件箱。",
+  "notice.inbox-failed": "无法创建收件箱笔记：%{error}",
   "notice.folder-daily": "请先打开文件夹再使用日记。",
   "notice.choose-markdown-inside": "请选择笔记文件夹内的 Markdown 文件。",
   "dialog.daily-folder": "日记文件夹",

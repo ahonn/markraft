@@ -106,17 +106,23 @@ pub fn debug_info() -> String {
     )
 }
 
-/// The global shortcuts: one shows and hides the note, one opens a new note, and one
-/// opens today's daily note.
+/// The global shortcuts: one shows and hides the note, one opens a new note, one opens
+/// today's daily note, and one starts an entry in the inbox note.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum Shortcut {
     Toggle,
     NewNote,
     DailyNote,
+    Inbox,
 }
 
 impl Shortcut {
-    pub const ALL: [Shortcut; 3] = [Shortcut::Toggle, Shortcut::NewNote, Shortcut::DailyNote];
+    pub const ALL: [Shortcut; 4] = [
+        Shortcut::Toggle,
+        Shortcut::NewNote,
+        Shortcut::DailyNote,
+        Shortcut::Inbox,
+    ];
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -124,6 +130,7 @@ pub enum PlatformEvent {
     Toggle,
     NewNote,
     DailyNote,
+    Inbox,
     Settings,
     CheckForUpdates,
     ReportIssue,

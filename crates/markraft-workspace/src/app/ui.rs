@@ -54,6 +54,8 @@ enum Intent {
     DailyToday,
     DailyPrevious,
     DailyNext,
+    /// The inbox note, with an entry started.
+    Inbox,
     /// The note this window showed before the one on screen, and the one after.
     PreviousNote,
     NextNote,
@@ -226,6 +228,7 @@ impl Intent {
             | Self::DailyToday
             | Self::DailyPrevious
             | Self::DailyNext
+            | Self::Inbox
             | Self::PreviousNote
             | Self::NextNote
             | Self::Browse
@@ -363,6 +366,7 @@ fn intent_icon(intent: &Intent) -> Icon {
     match intent {
         Intent::New | Intent::NewTitled(_) => Icon::Plus,
         Intent::DailyToday => Icon::Calendar,
+        Intent::Inbox => Icon::Inbox,
         Intent::DailyPrevious => Icon::PreviousDay,
         Intent::DailyNext => Icon::NextDay,
         Intent::PreviousNote => Icon::Back,
@@ -444,6 +448,7 @@ impl WorkspaceView {
             Intent::DailyToday => {
                 self.open_daily_note(daily_notes::today(), window, cx);
             }
+            Intent::Inbox => self.open_inbox(window, cx),
             Intent::DailyPrevious | Intent::DailyNext => {
                 match self.adjacent_daily_note(matches!(intent, Intent::DailyNext)) {
                     Some(id) => self.select_note(&id, window, cx),
@@ -1914,6 +1919,7 @@ impl WorkspaceView {
             ]),
             Command::new("daily-today", "command.daily-today", Intent::DailyToday)
                 .ex(&[("today", 5)]),
+            Command::new("inbox-entry", "command.inbox-entry", Intent::Inbox).ex(&[("inbox", 5)]),
             Command::new("save-now", "command.save-now", Intent::Save).ex(&[("write", 1)]),
             Command::new(
                 "copy-markdown",

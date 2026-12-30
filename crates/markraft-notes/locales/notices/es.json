@@ -81,6 +81,8 @@
   "chrome.unreadable-file": "Este archivo no se puede editar",
   "notice.daily-template-missing": "No se pudo leer la plantilla de nota diaria “%{name}”, así que la nota empieza vacía.",
   "notice.daily-failed": "No se pudo crear la nota diaria: %{error}",
+  "notice.folder-inbox": "Abre una carpeta para usar la bandeja de entrada.",
+  "notice.inbox-failed": "No se pudo crear la nota de entrada: %{error}",
   "notice.folder-daily": "Abre una carpeta para usar las notas diarias.",
   "notice.choose-markdown-inside": "Elige un archivo Markdown dentro de la carpeta de notas.",
   "dialog.daily-folder": "Carpeta de notas diarias",

@@ -13,6 +13,7 @@ pub use backend::*;
 pub use engine::{NewRecord, NoteSaveOutcome, NotesSession};
 pub mod daily;
 pub mod doc;
+pub mod inbox;
 mod library;
 pub mod locale;
 #[cfg(any(test, feature = "test-support"))]

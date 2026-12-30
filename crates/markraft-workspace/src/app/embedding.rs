@@ -172,6 +172,7 @@ impl WorkspaceView {
     /// While a reload that the user confirmed is replacing the notes, nothing is
     /// written and the receipt names no note.
     pub fn flush_on_system_quit(&mut self, cx: &mut Context<Self>) -> PendingSave {
+        self.drop_empty_inbox_entry(cx);
         self.sync_documents(cx);
         let revision = self.save.barrier();
         // The reload discards these edits. Queued behind it, a save would write
@@ -334,6 +335,7 @@ impl WorkspaceView {
         self.cancel_input(cx);
         self.editor()
             .update(cx, |editor, cx| editor.cancel_composition(cx));
+        self.drop_empty_inbox_entry(cx);
         self.closing = true;
         self.reloading
             .store(true, std::sync::atomic::Ordering::Relaxed);

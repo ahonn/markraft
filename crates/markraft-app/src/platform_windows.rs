@@ -27,7 +27,7 @@ pub use markraft_workspace::standalone::platform::{PlatformEvent, Shortcut};
 pub struct Platform {
     tray: Option<TrayIcon>,
     hotkeys: Option<GlobalHotKeyManager>,
-    shortcuts: [Option<HotKey>; 3],
+    shortcuts: [Option<HotKey>; Shortcut::ALL.len()],
     suspended: bool,
     menu_actions: Vec<(MenuId, PlatformEvent)>,
     menu_items: Vec<(MenuItem, &'static str)>,
@@ -73,7 +73,7 @@ impl Platform {
         Ok(Self {
             tray,
             hotkeys,
-            shortcuts: [None; 3],
+            shortcuts: [None; Shortcut::ALL.len()],
             suspended: false,
             menu_actions: vec![
                 (toggle.id().clone(), PlatformEvent::Toggle),
@@ -331,6 +331,7 @@ impl Platform {
                     Shortcut::Toggle => PlatformEvent::Toggle,
                     Shortcut::NewNote => PlatformEvent::NewNote,
                     Shortcut::DailyNote => PlatformEvent::DailyNote,
+                    Shortcut::Inbox => PlatformEvent::Inbox,
                 });
             }
         }

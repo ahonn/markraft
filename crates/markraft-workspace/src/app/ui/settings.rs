@@ -16,6 +16,7 @@
 //! Markraft has no Dock icon to come back through.
 
 mod controls;
+mod inbox;
 mod placement;
 mod select;
 mod shortcut;
@@ -101,9 +102,9 @@ pub(in crate::app) fn bind_keys(cx: &mut App) {
 /// that asked can say so. Cleared as each one is asked again, and when the window goes.
 #[derive(Clone, Default)]
 pub(in crate::app) struct SettingsErrors {
-    /// By [`Shortcut`]: the shortcut that shows the note, the one for a new note, then
-    /// the one for today's daily note.
-    pub(in crate::app) shortcuts: [Option<Message>; 3],
+    /// By [`Shortcut`]: the shortcut that shows the note, the one for a new note, the
+    /// one for today's daily note, then the one for an inbox entry.
+    pub(in crate::app) shortcuts: [Option<Message>; crate::platform::Shortcut::ALL.len()],
     login: Option<Message>,
     new_notes: Option<Message>,
     daily: Option<Message>,
@@ -142,6 +143,12 @@ enum Change {
     ChooseDailyTemplate,
     SyncDailyFromObsidian,
     SyncImagesFromObsidian,
+    /// A path the window has already checked.
+    InboxPath(PathBuf),
+    InboxEntry(String),
+    InboxPosition(crate::inbox::InboxPosition),
+    InboxHeading(String),
+    InboxBlankLine(bool),
 }
 
 /// Options preserve requests outside the registry, including regional aliases.
@@ -194,6 +201,7 @@ struct Snapshot {
     automatic_updates: Option<bool>,
     image_name: ImageNaming,
     daily: crate::daily::DailySettings,
+    inbox: crate::inbox::InboxSettings,
     /// Where daily notes go, and whether that is other than the notes folder itself.
     daily_folder: Option<(String, bool)>,
     /// The Obsidian vault this folder is keeps its daily notes otherwise.
@@ -270,6 +278,7 @@ impl WorkspaceView {
             automatic_updates: self.updater.automatically_checks(),
             image_name: workspace.image_name,
             daily: workspace.daily.clone(),
+            inbox: workspace.inbox.clone(),
             daily_folder,
             obsidian_differs: self
                 .obsidian_daily
@@ -376,6 +385,26 @@ impl WorkspaceView {
             }
             Change::CheckForUpdates => {
                 self.settings_errors.updates = self.updater.check().err();
+            }
+            Change::InboxPath(path) => {
+                self.notes.library.workspace.inbox.path = path;
+                self.schedule_save(cx);
+            }
+            Change::InboxEntry(entry) => {
+                self.notes.library.workspace.inbox.entry = entry;
+                self.schedule_save(cx);
+            }
+            Change::InboxPosition(position) => {
+                self.notes.library.workspace.inbox.position = position;
+                self.schedule_save(cx);
+            }
+            Change::InboxHeading(heading) => {
+                self.notes.library.workspace.inbox.heading = heading;
+                self.schedule_save(cx);
+            }
+            Change::InboxBlankLine(blank_line) => {
+                self.notes.library.workspace.inbox.blank_line = blank_line;
+                self.schedule_save(cx);
             }
             Change::DailyFolder => {
                 self.settings_errors.daily = None;
@@ -713,6 +742,7 @@ pub(in crate::app) struct SettingsView {
     daily_format_dark: bool,
     /// The language the text fields were last given.
     locale: String,
+    inbox: inbox::InboxFields,
     /// The shortcut whose field is listening.
     recording: Option<Field>,
     /// Why the chord just pressed cannot be the shortcut. Said under the field,
@@ -745,10 +775,11 @@ impl SettingsView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let (format, dark, i18n) = {
+        let (format, inbox, dark, i18n) = {
             let app = app.read(cx);
             (
                 app.notes.library.workspace.daily.format.clone(),
+                app.notes.library.workspace.inbox.clone(),
                 app.look.is_dark(),
                 app.i18n.clone(),
             )
@@ -770,9 +801,10 @@ impl SettingsView {
             editor
         });
         let locale = i18n.locale().to_owned();
+        let (inbox, inbox_subscriptions) = inbox::InboxFields::new(&inbox, dark, &i18n, cx);
         let own = window.window_handle();
         let this = cx.entity().downgrade();
-        let subscriptions = vec![
+        let mut subscriptions = vec![
             cx.subscribe(&shortcut_query, |_, _, event: &EditorEvent, cx| {
                 if matches!(event, EditorEvent::Changed { .. }) {
                     cx.notify();
@@ -781,6 +813,7 @@ impl SettingsView {
             cx.observe(&app, |view, app, cx| {
                 view.follow_locale(&app, cx);
                 view.follow_daily_format(&app, cx);
+                view.inbox.follow(&app, cx);
                 cx.notify();
             }),
             cx.subscribe(&daily_format, |view, editor, event: &EditorEvent, cx| {
@@ -836,6 +869,7 @@ impl SettingsView {
                 }
             }),
         ];
+        subscriptions.extend(inbox_subscriptions);
         // The window opens on the page it was last closed on, as macOS settings do.
         let page = Page::remembered(&app.read(cx).preferences.settings_page);
         Self {
@@ -852,6 +886,7 @@ impl SettingsView {
             daily_format_seen: format,
             daily_format_dark: dark,
             locale,
+            inbox,
             recording: None,
             refusal: None,
             moving: false,
@@ -899,6 +934,7 @@ impl SettingsView {
         };
         if dark != self.daily_format_dark {
             self.daily_format_dark = dark;
+            self.inbox.set_dark(dark, cx);
             self.daily_format.update(cx, |editor, cx| {
                 editor.set_style(daily_format_style(dark), cx)
             });
@@ -1713,6 +1749,9 @@ impl SettingsView {
                     cx,
                 ));
             }
+
+            page.push(group_gap());
+            page.extend(self.inbox_rows(s, p, cx));
 
             page.push(group_gap());
             page.push(row(

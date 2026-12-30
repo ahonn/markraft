@@ -1056,6 +1056,8 @@ pub struct WorkspaceSettings {
     pub image_name: ImageNaming,
     /// Where daily notes go, what they are called and what they start as.
     pub daily: crate::daily::DailySettings,
+    /// Where the inbox note is and how entries are added to it.
+    pub inbox: crate::inbox::InboxSettings,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

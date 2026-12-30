@@ -81,6 +81,8 @@
   "chrome.unreadable-file": "Este arquivo não pode ser editado",
   "notice.daily-template-missing": "Não foi possível ler o modelo de nota diária “%{name}”; a nota começa vazia.",
   "notice.daily-failed": "Não foi possível criar a nota diária: %{error}",
+  "notice.folder-inbox": "Abra uma pasta para usar a caixa de entrada.",
+  "notice.inbox-failed": "Não foi possível criar a nota de entrada: %{error}",
   "notice.folder-daily": "Abra uma pasta para usar notas diárias.",
   "notice.choose-markdown-inside": "Escolha um arquivo Markdown dentro da pasta de notas.",
   "dialog.daily-folder": "Pasta de Notas Diárias",
