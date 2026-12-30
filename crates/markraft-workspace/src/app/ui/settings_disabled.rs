@@ -1,7 +1,7 @@
 use super::*;
 #[derive(Default, Clone)]
 pub(in crate::app) struct SettingsErrors {
-    pub(in crate::app) shortcuts: [Option<Message>; 3],
+    pub(in crate::app) shortcuts: [Option<Message>; crate::platform::Shortcut::ALL.len()],
 }
 pub(in crate::app) fn bind_keys(_: &mut App) {}
 impl WorkspaceView {

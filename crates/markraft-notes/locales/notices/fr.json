@@ -81,6 +81,8 @@
   "chrome.unreadable-file": "Ce fichier ne peut pas être modifié",
   "notice.daily-template-missing": "Le modèle de note quotidienne « %{name} » n’a pas pu être lu ; la note commence donc vide.",
   "notice.daily-failed": "Impossible de créer la note quotidienne : %{error}",
+  "notice.folder-inbox": "Ouvrez un dossier pour utiliser la boîte de réception.",
+  "notice.inbox-failed": "Impossible de créer la note de réception : %{error}",
   "notice.folder-daily": "Ouvrez un dossier pour utiliser les notes quotidiennes.",
   "notice.choose-markdown-inside": "Choisissez un fichier Markdown situé dans le dossier de notes.",
   "dialog.daily-folder": "Dossier des notes quotidiennes",

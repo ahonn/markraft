@@ -116,6 +116,7 @@ impl WorkspaceView {
         self.cancel_input(cx);
         self.editor()
             .update(cx, |editor, cx| editor.cancel_composition(cx));
+        self.drop_empty_inbox_entry(cx);
         self.sync_documents(cx);
         self.io.opening += 1;
         self.io.opening

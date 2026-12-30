@@ -584,6 +584,7 @@ impl Owner {
             Owner::Global(Shortcut::Toggle) => "settings.toggle-shortcut",
             Owner::Global(Shortcut::NewNote) => "settings.new-note-shortcut",
             Owner::Global(Shortcut::DailyNote) => "settings.daily-note-shortcut",
+            Owner::Global(Shortcut::Inbox) => "settings.inbox-shortcut",
             Owner::Command(id) => CATALOGUE
                 .iter()
                 .find(|entry| entry.id == id)
@@ -621,6 +622,7 @@ pub fn global(preferences: &Preferences, which: Shortcut) -> &str {
         Shortcut::Toggle => &preferences.hotkey,
         Shortcut::NewNote => &preferences.new_note_hotkey,
         Shortcut::DailyNote => &preferences.daily_note_hotkey,
+        Shortcut::Inbox => &preferences.inbox_hotkey,
     }
 }
 
@@ -629,6 +631,7 @@ pub fn global_mut(preferences: &mut Preferences, which: Shortcut) -> &mut String
         Shortcut::Toggle => &mut preferences.hotkey,
         Shortcut::NewNote => &mut preferences.new_note_hotkey,
         Shortcut::DailyNote => &mut preferences.daily_note_hotkey,
+        Shortcut::Inbox => &mut preferences.inbox_hotkey,
     }
 }
 

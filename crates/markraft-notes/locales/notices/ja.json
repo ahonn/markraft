@@ -81,6 +81,8 @@
   "chrome.unreadable-file": "このファイルは編集できません",
   "notice.daily-template-missing": "デイリーノートのテンプレート“%{name}”を読み込めなかったため、ノートは空の状態で始まります。",
   "notice.daily-failed": "デイリーノートを作成できませんでした：%{error}",
+  "notice.folder-inbox": "インボックスを使うには、フォルダを開いてください。",
+  "notice.inbox-failed": "インボックスノートを作成できませんでした：%{error}",
   "notice.folder-daily": "デイリーノートを使うにはフォルダを開いてください。",
   "notice.choose-markdown-inside": "ノートフォルダ内のMarkdownファイルを選択してください。",
   "dialog.daily-folder": "デイリーノートのフォルダ",

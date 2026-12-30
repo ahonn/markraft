@@ -11,6 +11,7 @@ mod feedback;
 mod file_access;
 mod find;
 mod history;
+mod inbox;
 mod interaction;
 mod io;
 mod lists;
@@ -190,6 +191,8 @@ pub struct WorkspaceView {
     /// `obsidian_daily`. `None` when there is none to offer.
     #[cfg(feature = "unstable-standalone")]
     obsidian_images: Option<crate::storage::AttachmentPolicy>,
+    /// The inbox entry last started, taken out again if it is left empty.
+    inbox_entry: Option<inbox::StartedEntry>,
     /// Whether Markraft was the active app at the last poll, so the note hides once
     /// when another app takes over rather than on every poll after.
     app_active: bool,
@@ -551,6 +554,7 @@ impl WorkspaceView {
             find_replace: false,
             find_options: Default::default(),
             find_vim: None,
+            inbox_entry: None,
             find_editor,
             replace_editor,
             _find_watch: find_watch,
@@ -1059,6 +1063,7 @@ impl WorkspaceView {
                     self.new_note(window, cx);
                 }
                 PlatformEvent::DailyNote => self.toggle_daily_note(window, cx),
+                PlatformEvent::Inbox => self.toggle_inbox(window, cx),
                 PlatformEvent::Settings => self.open_settings(window, cx),
                 PlatformEvent::CheckForUpdates => self.check_for_updates(window, cx),
                 PlatformEvent::ReportIssue => self.report_issue(cx),
@@ -1228,6 +1233,7 @@ impl WorkspaceView {
         self.cancel_input(cx);
         self.editor()
             .update(cx, |editor, cx| editor.cancel_composition(cx));
+        self.drop_empty_inbox_entry(cx);
         self.flush_in_background(cx);
         if let Some(p) = &mut self.platform {
             if let Err(e) = p.hide(window) {
@@ -1439,6 +1445,7 @@ impl WorkspaceView {
             return false;
         }
         self.editor().update(cx, |e, cx| e.cancel_composition(cx));
+        self.drop_empty_inbox_entry(cx);
         self.sync_documents(cx);
         self.notes.library.new_note(document);
         self.ensure_session(window, cx);
@@ -1455,6 +1462,7 @@ impl WorkspaceView {
         self.close_popover(cx);
         self.cancel_input(cx);
         self.editor().update(cx, |e, cx| e.cancel_composition(cx));
+        self.drop_empty_inbox_entry(cx);
         self.sync_documents(cx);
         if self.notes.library.select(id) {
             self.io.opening += 1;
@@ -3205,6 +3213,7 @@ fn apply_platform_preferences(
     let toggle = platform.set_shortcut(Shortcut::Toggle, &preferences.hotkey);
     let new_note = platform.set_shortcut(Shortcut::NewNote, &preferences.new_note_hotkey);
     let daily_note = platform.set_shortcut(Shortcut::DailyNote, &preferences.daily_note_hotkey);
+    let inbox = platform.set_shortcut(Shortcut::Inbox, &preferences.inbox_hotkey);
     on_top
         .and(spaces)
         .and(capture)
@@ -3212,6 +3221,7 @@ fn apply_platform_preferences(
         .and(toggle)
         .and(new_note)
         .and(daily_note)
+        .and(inbox)
 }
 
 /// Tell the Markdown writer which markers the preferences ask new syntax to be spelled

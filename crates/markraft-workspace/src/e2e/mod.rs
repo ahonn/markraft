@@ -24,6 +24,7 @@ mod embedding;
 mod faults;
 mod find;
 mod ime;
+mod inbox;
 mod inline;
 mod input;
 mod math;

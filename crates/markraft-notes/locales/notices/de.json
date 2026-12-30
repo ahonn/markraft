@@ -81,6 +81,8 @@
   "chrome.unreadable-file": "Diese Datei kann nicht bearbeitet werden",
   "notice.daily-template-missing": "Die Vorlage „%{name}“ für Tagesnotizen konnte nicht gelesen werden, daher beginnt die Notiz leer.",
   "notice.daily-failed": "Die Tagesnotiz konnte nicht erstellt werden: %{error}",
+  "notice.folder-inbox": "Öffne einen Ordner, um den Eingang zu verwenden.",
+  "notice.inbox-failed": "Die Eingangsnotiz konnte nicht erstellt werden: %{error}",
   "notice.folder-daily": "Öffne einen Ordner, um Tagesnotizen zu verwenden.",
   "notice.choose-markdown-inside": "Wähle eine Markdown-Datei innerhalb des Notizenordners.",
   "dialog.daily-folder": "Ordner für Tagesnotizen",

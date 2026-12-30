@@ -28,6 +28,8 @@ define_icons! {
     Plus => "plus",
     // Daily notes: today's, and the days either side.
     Calendar => "calendar",
+    // The inbox note.
+    Inbox => "tray.and.arrow.down",
     PreviousDay => "chevron.backward",
     NextDay => "chevron.forward",
     Duplicate => "plus.square.on.square",

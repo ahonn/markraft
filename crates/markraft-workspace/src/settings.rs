@@ -63,6 +63,8 @@ pub struct Preferences {
     pub new_note_hotkey: String,
     /// The global shortcut that opens today's daily note. Empty turns it off.
     pub daily_note_hotkey: String,
+    /// The global shortcut that starts an entry in the inbox note. Empty turns it off.
+    pub inbox_hotkey: String,
     /// The Settings page last shown, which the window opens on next time.
     pub settings_page: String,
     /// What the note shows when the shortcut or the menu bar brings it back.
@@ -93,6 +95,7 @@ impl Default for Preferences {
             always_on_top: true,
             new_note_hotkey: String::new(),
             daily_note_hotkey: String::new(),
+            inbox_hotkey: String::new(),
             settings_page: String::new(),
             summon: Summon::default(),
             all_spaces: false,
@@ -120,6 +123,7 @@ impl Preferences {
             always_on_top: false,
             new_note_hotkey: String::new(),
             daily_note_hotkey: String::new(),
+            inbox_hotkey: String::new(),
             settings_page: String::new(),
             summon: Summon::default(),
             all_spaces: false,
@@ -576,6 +580,7 @@ mod tests {
             always_on_top: false,
             new_note_hotkey: "Alt+Shift+N".into(),
             daily_note_hotkey: "Alt+Shift+D".into(),
+            inbox_hotkey: "Alt+Shift+I".into(),
             settings_page: "editor".into(),
             summon: Summon::NewNote,
             all_spaces: true,
@@ -760,6 +765,7 @@ mod tests {
         applied.hotkey = changed.hotkey.clone();
         applied.new_note_hotkey = changed.new_note_hotkey.clone();
         applied.daily_note_hotkey = changed.daily_note_hotkey.clone();
+        applied.inbox_hotkey = changed.inbox_hotkey.clone();
         applied.shortcuts = changed.shortcuts.clone();
         assert_eq!(applied, changed);
     }
