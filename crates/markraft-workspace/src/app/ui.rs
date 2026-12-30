@@ -154,6 +154,7 @@ fn shortcut_id(intent: &Intent) -> Option<&'static str> {
     Some(match intent {
         Intent::New => "new-note",
         Intent::Duplicate => "duplicate-note",
+        Intent::Pin => "pin-note",
         Intent::Browse => "browse-notes",
         Intent::Actions => "actions",
         Intent::PreviousNote => "previous-note",
@@ -2751,6 +2752,7 @@ impl Render for WorkspaceView {
             .on_action(
                 cx.listener(|this, _: &DuplicateNote, w, cx| this.intent(Intent::Duplicate, w, cx)),
             )
+            .on_action(cx.listener(|this, _: &PinNote, w, cx| this.intent(Intent::Pin, w, cx)))
             .on_action(cx.listener(|this, _: &Browse, w, cx| this.intent(Intent::Browse, w, cx)))
             .on_action(
                 cx.listener(|this, _: &PreviousNote, w, cx| {

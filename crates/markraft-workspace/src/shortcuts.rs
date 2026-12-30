@@ -77,6 +77,7 @@ catalogue! {
     Notes {
         "new-note", "command.new-note" => app::NewNote;
         "duplicate-note", "command.duplicate-note" => app::DuplicateNote;
+        "pin-note", "command.pin-note" => app::PinNote;
         "browse-notes", "command.browse-notes" => app::Browse;
         "export-markdown", "command.export-markdown" => app::Export;
         "export-html", "command.export-html" => app::ExportHtml;

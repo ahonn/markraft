@@ -71,6 +71,7 @@ actions!(
         Show,
         NewNote,
         DuplicateNote,
+        PinNote,
         Browse,
         Actions,
         /// vim's `:`: the actions panel, with a `:` typed in it.
@@ -3298,6 +3299,11 @@ pub(crate) fn app_key_bindings() -> Vec<KeyBinding> {
         KeyBinding::new(
             markraft_gpui::shortcut_key("cmd-d"),
             DuplicateNote,
+            Some("WorkspaceView"),
+        ),
+        KeyBinding::new(
+            markraft_gpui::shortcut_key("cmd-shift-p"),
+            PinNote,
             Some("WorkspaceView"),
         ),
         KeyBinding::new(
