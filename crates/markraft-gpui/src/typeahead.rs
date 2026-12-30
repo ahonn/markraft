@@ -29,9 +29,9 @@ actions!(
 /// Registered after the editor's own bindings so that, at the same context depth, these
 /// win — but only while the `typeahead` identifier is in the editor's key context, which
 /// happens only while a menu is open. When it is closed every key behaves as before.
-pub(crate) fn bind_keys(cx: &mut App) {
+pub(crate) fn key_bindings() -> [KeyBinding; 7] {
     const CONTEXT: Option<&str> = Some("Markraft && typeahead");
-    cx.bind_keys([
+    [
         KeyBinding::new("up", TypeaheadPrev, CONTEXT),
         KeyBinding::new("down", TypeaheadNext, CONTEXT),
         KeyBinding::new("ctrl-p", TypeaheadPrev, CONTEXT),
@@ -39,7 +39,7 @@ pub(crate) fn bind_keys(cx: &mut App) {
         KeyBinding::new("enter", TypeaheadAccept, CONTEXT),
         KeyBinding::new("tab", TypeaheadAccept, CONTEXT),
         KeyBinding::new("escape", TypeaheadDismiss, CONTEXT),
-    ]);
+    ]
 }
 
 const WIDTH: Pixels = px(248.);

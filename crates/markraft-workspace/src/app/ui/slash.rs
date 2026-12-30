@@ -17,7 +17,6 @@ pub(super) struct Command {
     pub id: &'static str,
     /// Message ID, resolved at the surface that displays it.
     pub label: &'static str,
-    pub shortcut: &'static str,
     /// What ⌘K runs; `None` keeps the command out of that panel.
     pub intent: Option<Intent>,
     /// Rank in the `/` menu and how it is applied; `None` keeps it out.
@@ -45,13 +44,11 @@ pub(super) enum SlashEffect {
 }
 
 impl Command {
-    /// A command the ⌘K panel offers, with the shortcut the one table gives its
-    /// intent.
+    /// A command the ⌘K panel offers.
     pub(super) fn new(id: &'static str, label: &'static str, intent: Intent) -> Self {
         Self {
             id,
             label,
-            shortcut: super::shortcut_label(&intent),
             intent: Some(intent),
             slash: None,
             checked: None,
@@ -70,7 +67,6 @@ impl Command {
         Self {
             id,
             label,
-            shortcut: "",
             intent: None,
             slash: Some((rank, effect)),
             checked: None,
@@ -187,6 +183,7 @@ impl SlashProvider {
         commands: Vec<Command>,
         i18n: &crate::locale::I18n,
         markers: crate::doc::Markers,
+        shortcuts: &crate::shortcuts::ShortcutOverrides,
     ) -> Self {
         let english = crate::locale::I18n::english();
         let mut ranked: Vec<_> = commands
@@ -195,10 +192,15 @@ impl SlashProvider {
                 let label = command.text(i18n);
                 let english_label = command.text(&english);
                 let (rank, effect) = command.slash?;
+                let hint = command
+                    .intent
+                    .as_ref()
+                    .map(|intent| super::shortcut_label(shortcuts, intent))
+                    .unwrap_or_default();
                 Some((
                     rank,
                     Entry {
-                        item: TypeaheadItem::new(command.id, label).hint(command.shortcut),
+                        item: TypeaheadItem::new(command.id, label).hint(hint),
                         english_label,
                         icon: command.intent.as_ref().map_or(Icon::Divider, intent_icon),
                         effect,
@@ -273,6 +275,7 @@ impl WorkspaceView {
             self.action_items(Caret::default()),
             &self.i18n,
             self.preferences.editor.markers(),
+            &self.preferences.shortcuts,
         ));
     }
 
@@ -332,6 +335,7 @@ mod tests {
             ],
             &crate::locale::I18n::english(),
             Default::default(),
+            &Default::default(),
         )
     }
 
@@ -352,6 +356,7 @@ mod tests {
             ],
             &crate::locale::I18n::fixture("zh-Hans"),
             Default::default(),
+            &Default::default(),
         ));
         assert_ne!(existing.revision(), before);
         for query in ["测试标题", "heading", "format-heading"] {

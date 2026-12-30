@@ -157,6 +157,8 @@ fn main() {
             app::Quit,
             None,
         )]);
+        // Ahead of the menus, which read their keys from the keymap once.
+        markraft_workspace::standalone::apply_shortcuts(&preferences, cx);
         host::set_app_menus(
             &locale::I18n::for_preference(&preferences.editor.language),
             cx,
@@ -310,7 +312,8 @@ fn main() {
                                 }
                             }
                             markraft_workspace::WorkspaceEvent::OptionsChanged(_) => {}
-                            markraft_workspace::WorkspaceEvent::LocaleChanged(i18n) => {
+                            markraft_workspace::WorkspaceEvent::LocaleChanged(i18n)
+                            | markraft_workspace::WorkspaceEvent::ShortcutsChanged(i18n) => {
                                 host::set_app_menus(i18n, cx)
                             }
                             // A request this build does not know is one it does not answer.

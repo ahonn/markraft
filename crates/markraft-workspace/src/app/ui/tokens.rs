@@ -15,14 +15,7 @@ const KEYCAP_RADIUS: Pixels = px(5.);
 /// Mac labels are one glyph per key (`⌘N`). Windows labels name the key
 /// (`Ctrl+N`), so those split on `+` and each cap grows to fit the word.
 pub(super) fn keycaps(hint: &str, chrome: Chrome) -> Div {
-    let keys: Vec<String> = if hint.contains('+') {
-        hint.split('+')
-            .filter(|part| !part.is_empty())
-            .map(str::to_owned)
-            .collect()
-    } else {
-        hint.chars().map(|key| key.to_string()).collect()
-    };
+    let keys = markraft_gpui::hint_keys(hint);
     div()
         .flex()
         .gap(px(3.))

@@ -21,6 +21,7 @@ pub(in crate::app) mod wiki;
 
 use super::*;
 use crate::settings::Pref;
+use crate::shortcuts::ShortcutOverrides;
 use focus::Surface;
 use icons::{Icon, icon, sized_icon};
 use slash::{Command, SlashEffect};
@@ -147,111 +148,61 @@ fn on_resize_edge(window: &Window, position: Point<Pixels>) -> bool {
         || position.y > size.height - RESIZE_MARGIN
 }
 
-/// The shortcut shown beside an intent, wherever it is offered: the ⌘K panel,
-/// the toolbar's menus and the `/` menu all read it here, so a rebinding is
-/// one edit and the three cannot disagree. Empty for an intent without one.
-///
-/// The labels are written here rather than derived from the keymap: the editor's
-/// bindings live in gpui's own binding table, keyed by action, and are not
-/// exposed per intent.
-fn shortcut_label(intent: &Intent) -> &'static str {
-    shown_shortcut(mac_shortcut_label(intent))
+/// The command of [`crate::shortcuts`] an intent is, for the ones a shortcut runs. The
+/// ⌘K panel, the toolbar's menus and the `/` menu all read their hints through it.
+fn shortcut_id(intent: &Intent) -> Option<&'static str> {
+    Some(match intent {
+        Intent::New => "new-note",
+        Intent::Duplicate => "duplicate-note",
+        Intent::Browse => "browse-notes",
+        Intent::Actions => "actions",
+        Intent::PreviousNote => "previous-note",
+        Intent::NextNote => "next-note",
+        Intent::Save => "save-now",
+        Intent::Hide => "hide-window",
+        Intent::CopyMarkdown => "copy-markdown",
+        Intent::PastePlain => "paste-plain",
+        Intent::PasteMarkdown => "paste-markdown",
+        Intent::Export => "export-markdown",
+        Intent::ExportHtml => "export-html",
+        Intent::ExportPdf => "export-pdf",
+        Intent::Print => "print",
+        Intent::OpenMarkdown => "open-markdown",
+        Intent::Link => "link",
+        Intent::Mark(doc::Inline::Bold) => "bold",
+        Intent::Mark(doc::Inline::Italic) => "italic",
+        Intent::Mark(doc::Inline::Strikethrough) => "strikethrough",
+        Intent::Mark(doc::Inline::Code) => "inline-code",
+        Intent::Block(doc::Block::Paragraph) => "paragraph",
+        Intent::Block(doc::Block::Heading(1)) => "heading-1",
+        Intent::Block(doc::Block::Heading(2)) => "heading-2",
+        Intent::Block(doc::Block::Heading(3)) => "heading-3",
+        Intent::Block(doc::Block::Heading(4)) => "heading-4",
+        Intent::Block(doc::Block::Heading(5)) => "heading-5",
+        Intent::Block(doc::Block::Heading(6)) => "heading-6",
+        Intent::Block(doc::Block::Quote) => "quote",
+        Intent::Block(doc::Block::Code) => "code-block",
+        Intent::Block(doc::Block::Ordered) => "ordered-list",
+        Intent::Block(doc::Block::Bullet) => "bullet-list",
+        Intent::Block(doc::Block::Task) => "task-list",
+        // In a table, the key that toggles a task adds a row.
+        Intent::ToggleTask | Intent::Table(TableEdit::RowAfter) => "toggle-task",
+        Intent::ChooseCodeLanguage => "choose-code-language",
+        Intent::CopyCodeBlock => "copy-code-block",
+        Intent::MoveBlockUp => "move-block-up",
+        Intent::MoveBlockDown => "move-block-down",
+        Intent::Quit => "quit",
+        Intent::Undo => "undo",
+        Intent::Redo => "redo",
+        _ => return None,
+    })
 }
 
-/// Windows writes the same chords with Ctrl, Alt and Shift.
-fn shown_shortcut(label: &'static str) -> &'static str {
-    #[cfg(windows)]
-    {
-        match label {
-            "⌘N" => "Ctrl+N",
-            "⌘D" => "Ctrl+D",
-            "⌘P" => "Ctrl+P",
-            "⌘[" => "Ctrl+[",
-            "⌘]" => "Ctrl+]",
-            "⌘S" => "Ctrl+S",
-            "⌘W" => "Ctrl+W",
-            "⇧⌘C" => "Ctrl+Shift+C",
-            "⇧⌘V" => "Ctrl+Shift+V",
-            "⌥⇧⌘V" => "Ctrl+Alt+Shift+V",
-            "⇧⌘E" => "Ctrl+Shift+E",
-            "⌘O" => "Ctrl+O",
-            "⌘L" => "Ctrl+L",
-            "⌘B" => "Ctrl+B",
-            "⌘I" => "Ctrl+I",
-            "⇧⌘S" => "Ctrl+Shift+S",
-            "⌘E" => "Ctrl+E",
-            "⌘0" => "Ctrl+0",
-            "⌘1" => "Ctrl+1",
-            "⌘2" => "Ctrl+2",
-            "⌘3" => "Ctrl+3",
-            "⌘4" => "Ctrl+4",
-            "⌘5" => "Ctrl+5",
-            "⌘6" => "Ctrl+6",
-            "⇧⌘B" => "Ctrl+Shift+B",
-            "⌥⌘C" => "Ctrl+Alt+C",
-            "⇧⌘7" => "Ctrl+Shift+7",
-            "⇧⌘8" => "Ctrl+Shift+8",
-            "⇧⌘9" => "Ctrl+Shift+9",
-            "⌘↩" => "Ctrl+Enter",
-            "⌥⌘L" => "Ctrl+Alt+L",
-            "⌥⇧⌘C" => "Ctrl+Alt+Shift+C",
-            "⌘Q" => "Ctrl+Q",
-            "⌘Z" => "Ctrl+Z",
-            "⇧⌘Z" => "Ctrl+Shift+Z",
-            "⌘G" => "Ctrl+G",
-            "⇧⌘G" => "Ctrl+Shift+G",
-            "⌘K" => "Ctrl+K",
-            other => other,
-        }
-    }
-    #[cfg(not(windows))]
-    {
-        label
-    }
-}
-
-fn mac_shortcut_label(intent: &Intent) -> &'static str {
-    match intent {
-        Intent::New => "⌘N",
-        Intent::Duplicate => "⌘D",
-        Intent::Browse => "⌘P",
-        Intent::PreviousNote => "⌘[",
-        Intent::NextNote => "⌘]",
-        Intent::Save => "⌘S",
-        Intent::Hide => "⌘W",
-        Intent::CopyMarkdown => "⇧⌘C",
-        Intent::PastePlain => "⇧⌘V",
-        Intent::PasteMarkdown => "⌥⇧⌘V",
-        Intent::Export => "⇧⌘E",
-        Intent::OpenMarkdown => "⌘O",
-        Intent::Link => "⌘L",
-        Intent::Mark(doc::Inline::Bold) => "⌘B",
-        Intent::Mark(doc::Inline::Italic) => "⌘I",
-        Intent::Mark(doc::Inline::Strikethrough) => "⇧⌘S",
-        Intent::Mark(doc::Inline::Code) => "⌘E",
-        Intent::Block(doc::Block::Paragraph) => "⌘0",
-        Intent::Block(doc::Block::Heading(1)) => "⌘1",
-        Intent::Block(doc::Block::Heading(2)) => "⌘2",
-        Intent::Block(doc::Block::Heading(3)) => "⌘3",
-        Intent::Block(doc::Block::Heading(4)) => "⌘4",
-        Intent::Block(doc::Block::Heading(5)) => "⌘5",
-        Intent::Block(doc::Block::Heading(6)) => "⌘6",
-        Intent::Block(doc::Block::Quote) => "⇧⌘B",
-        Intent::Block(doc::Block::Code) => "⌥⌘C",
-        Intent::Block(doc::Block::Ordered) => "⇧⌘7",
-        Intent::Block(doc::Block::Bullet) => "⇧⌘8",
-        Intent::Block(doc::Block::Task) => "⇧⌘9",
-        Intent::ToggleTask => "⌘↩",
-        Intent::ChooseCodeLanguage => "⌥⌘L",
-        Intent::CopyCodeBlock => "⌥⇧⌘C",
-        Intent::MoveBlockUp => "⌥↑",
-        Intent::MoveBlockDown => "⌥↓",
-        Intent::Table(TableEdit::RowAfter) => "⌘↩",
-        Intent::Quit => "⌘Q",
-        Intent::Undo => "⌘Z",
-        Intent::Redo => "⇧⌘Z",
-        _ => "",
-    }
+/// The shortcut shown beside an intent, empty for one without.
+fn shortcut_label(overrides: &ShortcutOverrides, intent: &Intent) -> String {
+    shortcut_id(intent)
+        .map(|id| crate::shortcuts::label(overrides, id))
+        .unwrap_or_default()
 }
 
 /// Shared ordering and separators for the command menu, including filtered results.
@@ -937,6 +888,33 @@ impl WorkspaceView {
             self.look.chrome.muted
         }
     }
+    /// `label` with the shortcut that runs `id` after it, for [`Self::hint`]. Some
+    /// translations end in the default shortcut, which gives way to the current one.
+    pub(super) fn with_shortcut(&self, label: &str, id: &str) -> String {
+        let label = label.split(" · ").next().unwrap_or(label);
+        let keys = crate::shortcuts::label(&self.preferences.shortcuts, id);
+        if keys.is_empty() {
+            label.to_owned()
+        } else {
+            format!("{label} · {keys}")
+        }
+    }
+    /// An error as it reads on screen. Several tell the user to copy the note and name
+    /// the default shortcut for it, which gives way to the current one.
+    pub(in crate::app) fn error_text(&self, error: &crate::locale::Message) -> String {
+        const DEFAULT: &str = "⇧⌘C";
+        let text = error.render(&self.i18n);
+        if !text.contains(DEFAULT) {
+            return text;
+        }
+        let keys = crate::shortcuts::label(&self.preferences.shortcuts, "copy-markdown");
+        if keys.is_empty() {
+            text.replace(&format!(" ({DEFAULT})"), "")
+                .replace(&format!("（{DEFAULT}）"), "")
+        } else {
+            text.replace(DEFAULT, &keys)
+        }
+    }
     /// Tooltip builder; a label may carry a shortcut after " · ".
     pub(super) fn hint(
         &self,
@@ -958,7 +936,7 @@ impl WorkspaceView {
         &self,
         id: &'static str,
         label: impl Into<SharedString>,
-        hint: &'static str,
+        hint: &str,
         ex: Option<String>,
         intent: Intent,
         cx: &mut Context<Self>,
@@ -1363,12 +1341,12 @@ impl WorkspaceView {
         next: bool,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
-        let shortcut = shown_shortcut(if next { "⌘G" } else { "⇧⌘G" });
+        let hint = self.with_shortcut(&aria, if next { "find-next" } else { "find-previous" });
         div()
             .id(id)
             .role(Role::Button)
             .aria_label(aria.clone())
-            .tooltip(self.hint(format!("{aria} · {shortcut}")))
+            .tooltip(self.hint(hint))
             .flex_shrink_0()
             .size(px(FIND_BUTTON))
             .flex()
@@ -2449,12 +2427,12 @@ impl WorkspaceView {
             let label = command.text(&self.i18n);
             let Command {
                 id,
-                shortcut,
                 intent,
                 checked,
                 ..
             } = command;
             let Some(intent) = intent else { continue };
+            let shortcut = shortcut_label(&self.preferences.shortcuts, &intent);
             let enabled = self.editing_enabled(&intent, cx);
             let group = intent.action_group();
             let separator = previous_group.is_some_and(|previous| previous != group);
@@ -2471,7 +2449,7 @@ impl WorkspaceView {
                         )
                     })
                     .child(
-                        self.row(id, label, shortcut, ex, intent, cx)
+                        self.row(id, label, &shortcut, ex, intent, cx)
                             .when(!enabled, |s| s.opacity(0.45))
                             .h(self.look.frame.action_row)
                             .text_size(px(14.))
@@ -2844,11 +2822,7 @@ impl Render for WorkspaceView {
             .child(
                 self.icon_button(
                     "actions",
-                    format!(
-                        "{} · {}",
-                        self.i18n.text("actions.title"),
-                        shown_shortcut("⌘K")
-                    ),
+                    self.with_shortcut(&self.i18n.text("actions.title"), "actions"),
                     if inset { Icon::More } else { Icon::Command },
                     Intent::Actions,
                     cx,
@@ -2860,11 +2834,7 @@ impl Render for WorkspaceView {
             .child(
                 self.icon_button(
                     "browse",
-                    format!(
-                        "{} · {}",
-                        self.i18n.text("command.browse-notes"),
-                        shown_shortcut("⌘P")
-                    ),
+                    self.with_shortcut(&self.i18n.text("command.browse-notes"), "browse-notes"),
                     Icon::Notes,
                     Intent::Browse,
                     cx,
@@ -2876,11 +2846,7 @@ impl Render for WorkspaceView {
             .child(
                 self.icon_button(
                     "new-note",
-                    format!(
-                        "{} · {}",
-                        self.i18n.text("command.new-note"),
-                        shown_shortcut("⌘N")
-                    ),
+                    self.with_shortcut(&self.i18n.text("command.new-note"), "new-note"),
                     Icon::Plus,
                     Intent::New,
                     cx,
@@ -3083,7 +3049,7 @@ impl Render for WorkspaceView {
                 .child(
                     self.feedback
                         .error()
-                        .map(|error| error.render(&self.i18n))
+                        .map(|error| self.error_text(error))
                         .unwrap_or_default(),
                 );
             return root.child(toolbar).child(
@@ -3413,7 +3379,7 @@ impl Render for Hint {
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod shortcut_tests {
     // Not `use super::*`: that would bring gpui's `test` macro in over the built-in one.
-    use super::{Command, Intent, TableEdit, shortcut_label, shown_shortcut};
+    use super::{Intent, TableEdit};
     use crate::doc;
 
     #[test]
@@ -3429,64 +3395,63 @@ mod shortcut_tests {
         );
     }
 
-    #[test]
-    fn a_command_takes_its_shortcut_from_the_one_table() {
-        for intent in [
-            Intent::New,
-            Intent::Mark(doc::Inline::Bold),
-            Intent::Block(doc::Block::Heading(3)),
-            Intent::Table(TableEdit::RowAfter),
-            Intent::Rename,
-        ] {
-            let command = Command::new("id", "Label", intent.clone());
-            assert_eq!(command.shortcut, shortcut_label(&intent));
-        }
+    fn label(intent: &Intent) -> String {
+        super::shortcut_label(&Default::default(), intent)
     }
 
     #[test]
-    fn the_table_gives_every_surface_the_same_labels() {
-        // The bindings the toolbar menus and the `/` menu show.
-        assert_eq!(
-            shortcut_label(&Intent::Block(doc::Block::Paragraph)),
-            shown_shortcut("⌘0")
-        );
-        for level in 1..=6 {
-            assert_eq!(
-                shortcut_label(&Intent::Block(doc::Block::Heading(level))),
-                shown_shortcut(["⌘1", "⌘2", "⌘3", "⌘4", "⌘5", "⌘6"][usize::from(level) - 1])
-            );
+    fn every_intent_with_a_shortcut_names_a_command() {
+        let headings = (1..=6).map(|level| Intent::Block(doc::Block::Heading(level)));
+        for intent in [
+            Intent::New,
+            Intent::Actions,
+            Intent::Hide,
+            Intent::Link,
+            Intent::Mark(doc::Inline::Code),
+            Intent::Block(doc::Block::Paragraph),
+            Intent::Block(doc::Block::Quote),
+            Intent::Block(doc::Block::Code),
+            Intent::Table(TableEdit::RowAfter),
+        ]
+        .into_iter()
+        .chain(headings)
+        {
+            assert_ne!(label(&intent), "");
         }
-        assert_eq!(
-            shortcut_label(&Intent::Mark(doc::Inline::Bold)),
-            shown_shortcut("⌘B")
-        );
-        assert_eq!(
-            shortcut_label(&Intent::Mark(doc::Inline::Italic)),
-            shown_shortcut("⌘I")
-        );
-        assert_eq!(
-            shortcut_label(&Intent::Mark(doc::Inline::Strikethrough)),
-            shown_shortcut("⇧⌘S")
-        );
-        assert_eq!(
-            shortcut_label(&Intent::Block(doc::Block::Ordered)),
-            shown_shortcut("⇧⌘7")
-        );
-        assert_eq!(
-            shortcut_label(&Intent::Block(doc::Block::Bullet)),
-            shown_shortcut("⇧⌘8")
-        );
-        assert_eq!(
-            shortcut_label(&Intent::Block(doc::Block::Task)),
-            shown_shortcut("⇧⌘9")
-        );
-        assert_eq!(shortcut_label(&Intent::Link), shown_shortcut("⌘L"));
-        assert_eq!(shortcut_label(&Intent::Rename), "");
-        assert_eq!(shortcut_label(&Intent::Hide), shown_shortcut("⌘W"));
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn hints_read_as_they_are_pressed() {
+        assert_eq!(label(&Intent::Block(doc::Block::Heading(3))), "⌘3");
+        assert_eq!(label(&Intent::Mark(doc::Inline::Bold)), "⌘B");
+        assert_eq!(label(&Intent::Mark(doc::Inline::Strikethrough)), "⇧⌘S");
+        assert_eq!(label(&Intent::Block(doc::Block::Ordered)), "⇧⌘7");
+        assert_eq!(label(&Intent::Block(doc::Block::Task)), "⇧⌘9");
+        assert_eq!(label(&Intent::PasteMarkdown), "⌥⇧⌘V");
+        assert_eq!(label(&Intent::MoveBlockUp), "⌥↑");
+        assert_eq!(label(&Intent::ToggleTask), "⌘↩");
+        assert_eq!(label(&Intent::Hide), "⌘W");
+    }
+
+    #[test]
+    fn an_intent_no_shortcut_runs_has_no_hint() {
+        assert_eq!(label(&Intent::Rename), "");
         // `:wq` saves and hides, but no single key does both.
+        assert_eq!(label(&Intent::Then(vec![Intent::Save, Intent::Hide])), "");
+    }
+
+    #[test]
+    fn a_hint_follows_a_changed_shortcut() {
+        let changed = [("bold".to_owned(), vec!["ctrl-alt-j".to_owned()])].into();
+        let bold = super::shortcut_label(&changed, &Intent::Mark(doc::Inline::Bold));
         assert_eq!(
-            shortcut_label(&Intent::Then(vec![Intent::Save, Intent::Hide])),
-            ""
+            bold,
+            if cfg!(windows) {
+                "Ctrl+Alt+J"
+            } else {
+                "⌃⌥J"
+            }
         );
     }
 }

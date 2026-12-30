@@ -75,6 +75,8 @@ Markraft runs from the menu bar and has no Dock icon.
 | <kbd>⌘O</kbd> | Open a Markdown file |
 | <kbd>⌘,</kbd> | Settings |
 
+Change Markraft's own shortcuts in Settings → Shortcuts. The ones every app shares, such as copy, find and save, stay as they are, and so do vim's commands.
+
 ## Vim mode
 
 Turn on **Vim mode** in Settings → Editor. The editor starts in Normal mode and shows the current mode.

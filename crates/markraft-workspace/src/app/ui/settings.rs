@@ -19,11 +19,13 @@ mod controls;
 mod placement;
 mod select;
 mod shortcut;
+mod shortcuts;
 
 use super::*;
 use crate::locale::{I18n, LanguagePreference, available_languages};
 use crate::platform::Shortcut;
 use crate::settings::{Pref, Preferences, SettingsWindowPlacement, Summon};
+use crate::shortcuts::{Assignment, Owner};
 use crate::storage::{
     BulletMarker, CodeFence, EditorFont, EmphasisMarker, HardBreakStyle, ImageNaming, LineHeight,
     LineWidth, NoteNaming, OrderedDelimiter, ParagraphSpacing, TabKey,
@@ -36,7 +38,8 @@ use gpui_base::{Tab, Tabs};
 use placement::{SettingsDisplay, initial_bounds, select_display};
 use select::{MenuItem, MenuRow};
 use shortcut::Recorded;
-use std::{cell::Cell, rc::Rc, sync::Arc};
+use shortcuts::{Conflict, Field};
+use std::{cell::Cell, collections::HashMap, rc::Rc, sync::Arc};
 
 actions!(
     markraft_settings,
@@ -118,6 +121,9 @@ enum Change {
     LaunchAtLogin(bool),
     /// A recorder opening or closing: the running shortcuts are let go of meanwhile.
     Recording(bool),
+    /// A shortcut, taken from whatever else has it: the window has asked by now.
+    Shortcut(Assignment),
+    RestoreShortcuts,
     ChooseFolder,
     NewNoteLocation,
     ResetNewNoteLocation,
@@ -136,15 +142,6 @@ enum Change {
     ChooseDailyTemplate,
     SyncDailyFromObsidian,
     SyncImagesFromObsidian,
-}
-
-/// The preference `which` global shortcut is.
-fn shortcut_pref(which: Shortcut, shortcut: String) -> Pref {
-    match which {
-        Shortcut::Toggle => Pref::Hotkey(shortcut),
-        Shortcut::NewNote => Pref::NewNoteHotkey(shortcut),
-        Shortcut::DailyNote => Pref::DailyNoteHotkey(shortcut),
-    }
 }
 
 /// Options preserve requests outside the registry, including regional aliases.
@@ -337,6 +334,8 @@ impl WorkspaceView {
                     self.settings_errors.shortcuts[0] = Some(error);
                 }
             }
+            Change::Shortcut(assignment) => self.assign_shortcut(assignment, window, cx),
+            Change::RestoreShortcuts => self.restore_shortcuts(window, cx),
             Change::ChooseFolder => self.choose_folder(window, cx),
             Change::NewNoteLocation => {
                 self.settings_errors.new_notes = None;
@@ -495,7 +494,8 @@ const DAILY_FORMAT_PAD_X: f32 = 8.;
 /// ground.
 fn daily_format_style(dark: bool) -> EditorStyle {
     let mut style = Look::new(dark, None, Default::default()).query();
-    style.background = Palette::new(dark).field;
+    // The field is drawn behind it, and its colour is translucent in the dark.
+    style.background = transparent_black();
     style
 }
 
@@ -620,15 +620,17 @@ enum Page {
     Editor,
     Markdown,
     Files,
+    Shortcuts,
     About,
 }
 
 impl Page {
-    const ALL: [Page; 5] = [
+    const ALL: [Page; 6] = [
         Page::General,
         Page::Editor,
         Page::Markdown,
         Page::Files,
+        Page::Shortcuts,
         Page::About,
     ];
 
@@ -638,6 +640,7 @@ impl Page {
             Page::Editor => "settings.page-editor",
             Page::Files => "settings.page-files",
             Page::Markdown => "settings.page-markdown",
+            Page::Shortcuts => "settings.page-shortcuts",
             Page::About => "settings.page-about",
         })
     }
@@ -649,6 +652,7 @@ impl Page {
             Page::Editor => "editor",
             Page::Files => "files",
             Page::Markdown => "markdown",
+            Page::Shortcuts => "shortcuts",
             Page::About => "about",
         }
     }
@@ -667,6 +671,7 @@ impl Page {
             Page::Editor => Icon::Typing,
             Page::Files => Icon::Open,
             Page::Markdown => Icon::Markdown,
+            Page::Shortcuts => Icon::Keyboard,
             Page::About => Icon::About,
         }
     }
@@ -688,8 +693,14 @@ pub(in crate::app) struct SettingsView {
     page: Page,
     /// The toolbar, which the window opens on, so ← and → move between pages.
     toolbar: FocusHandle,
-    /// One field for each global shortcut, by [`Shortcut`].
-    recorders: [FocusHandle; 3],
+    /// The shortcut fields drawn so far, each with what stops it when the keyboard leaves.
+    recorders: HashMap<Field, (FocusHandle, Subscription)>,
+    /// The Shortcuts page's search.
+    shortcut_query: Entity<EditorView>,
+    /// A shortcut that something else has, waiting to be told whether to take it.
+    conflict: Option<Conflict>,
+    /// Whether the page is asking about restoring every default.
+    restoring: bool,
     /// The daily note date format as typed, which reaches the folder's settings only
     /// once it names every day on its own; until then it says why beneath it.
     daily_format: Entity<EditorView>,
@@ -701,8 +712,8 @@ pub(in crate::app) struct SettingsView {
     /// Whether the field was last styled dark.
     daily_format_dark: bool,
     /// The shortcut whose field is listening.
-    recording: Option<Shortcut>,
-    /// Why the chord just pressed cannot be a global shortcut. Said under the field,
+    recording: Option<Field>,
+    /// Why the chord just pressed cannot be the shortcut. Said under the field,
     /// which stays open for another try.
     refusal: Option<&'static str>,
     /// Set between a press on the title band or toolbar and the first drag; the move
@@ -732,11 +743,6 @@ impl SettingsView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let recorders = [
-            cx.focus_handle().tab_stop(true),
-            cx.focus_handle().tab_stop(true),
-            cx.focus_handle().tab_stop(true),
-        ];
         let (format, dark, i18n) = {
             let app = app.read(cx);
             (
@@ -753,9 +759,22 @@ impl SettingsView {
             editor.set_aria_label(i18n.text("settings.daily-format"), cx);
             editor
         });
+        let shortcut_query = cx.new(|cx| {
+            let mut editor = EditorView::single_line(cx)
+                .with_style(daily_format_style(dark))
+                .with_messages(i18n.editor_messages());
+            editor.set_placeholder(i18n.text("shortcuts.search"), cx);
+            editor.set_aria_label(i18n.text("shortcuts.search"), cx);
+            editor
+        });
         let own = window.window_handle();
         let this = cx.entity().downgrade();
-        let mut subscriptions = vec![
+        let subscriptions = vec![
+            cx.subscribe(&shortcut_query, |_, _, event: &EditorEvent, cx| {
+                if matches!(event, EditorEvent::Changed { .. }) {
+                    cx.notify();
+                }
+            }),
             cx.observe(&app, |view, app, cx| {
                 view.follow_daily_format(&app, cx);
                 cx.notify();
@@ -813,10 +832,6 @@ impl SettingsView {
                 }
             }),
         ];
-        for recorder in &recorders {
-            subscriptions
-                .push(cx.on_focus_out(recorder, window, |view, _, _, cx| view.stop_recording(cx)));
-        }
         // The window opens on the page it was last closed on, as macOS settings do.
         let page = Page::remembered(&app.read(cx).preferences.settings_page);
         Self {
@@ -824,7 +839,10 @@ impl SettingsView {
             link,
             page,
             toolbar: cx.focus_handle().tab_stop(true),
-            recorders,
+            recorders: HashMap::new(),
+            shortcut_query,
+            conflict: None,
+            restoring: false,
             daily_format,
             daily_format_problem: None,
             daily_format_seen: format,
@@ -858,6 +876,9 @@ impl SettingsView {
         if dark != self.daily_format_dark {
             self.daily_format_dark = dark;
             self.daily_format.update(cx, |editor, cx| {
+                editor.set_style(daily_format_style(dark), cx)
+            });
+            self.shortcut_query.update(cx, |editor, cx| {
                 editor.set_style(daily_format_style(dark), cx)
             });
         }
@@ -905,6 +926,8 @@ impl SettingsView {
         if self.page != page {
             self.stop_recording(cx);
             self.selects.close();
+            self.conflict = None;
+            self.restoring = false;
             self.page = page;
             self.scroll.set_offset(point(px(0.), px(0.)));
             self.link
@@ -915,26 +938,37 @@ impl SettingsView {
 
     /// One keystroke while a recorder listens; false leaves it to the window.
     fn intercept(&mut self, keystroke: &Keystroke, cx: &mut Context<Self>) -> bool {
-        let Some(which) = self.recording else {
+        let Some(field) = self.recording else {
             return false;
         };
-        match shortcut::record(keystroke) {
+        let recorded = match field.owner {
+            Owner::Global(_) => shortcut::record(keystroke),
+            Owner::Command(_) => shortcut::record_command(keystroke, self.vim_mode(cx)),
+        };
+        match recorded {
             Recorded::Waiting => {}
             Recorded::Cancelled => self.stop_recording(cx),
-            Recorded::Cleared => self.commit(which, String::new(), cx),
-            Recorded::Bound(chord) => self.commit(which, chord, cx),
+            Recorded::Cleared => {
+                self.stop_recording(cx);
+                self.record_into(field, None, cx);
+            }
+            Recorded::Bound(chord) => {
+                self.stop_recording(cx);
+                self.record_into(field, Some(chord), cx);
+            }
             Recorded::Refused(reason) => self.refusal = Some(reason),
         }
         cx.notify();
         true
     }
 
-    fn start_recording(&mut self, which: Shortcut, cx: &mut Context<Self>) {
-        if self.recording == Some(which) {
+    fn start_recording(&mut self, field: Field, cx: &mut Context<Self>) {
+        if self.recording == Some(field) {
             return;
         }
-        let already = self.recording.replace(which).is_some();
+        let already = self.recording.replace(field).is_some();
         self.refusal = None;
+        self.conflict = None;
         if !already {
             self.link.send(Change::Recording(true), cx);
         }
@@ -949,17 +983,12 @@ impl SettingsView {
         }
     }
 
-    /// Registering the chord is also what takes the suspended shortcuts back.
-    fn commit(&mut self, which: Shortcut, shortcut: String, cx: &mut Context<Self>) {
-        self.recording = None;
-        self.refusal = None;
-        self.link
-            .send(Change::Pref(shortcut_pref(which, shortcut)), cx);
-    }
-
-    /// Escape and ⌘W. Removed from a later turn: this runs inside the dispatch of the
-    /// keystroke, into the window being removed.
+    /// Escape and ⌘W, which put a shortcut alert away first. Removed from a later turn:
+    /// this runs inside the dispatch of the keystroke, into the window being removed.
     fn close(&mut self, _: &CloseSettings, window: &mut Window, cx: &mut Context<Self>) {
+        if self.cancel_conflict(cx) {
+            return;
+        }
         self.stop_recording(cx);
         let handle = window.window_handle();
         let link = self.link.clone();
@@ -1104,84 +1133,6 @@ impl SettingsView {
             }))
     }
 
-    /// The field for one global shortcut: its chord, or the recorder listening for one.
-    /// A click or Space starts it; the next chord pressed replaces the shortcut.
-    fn shortcut_field(
-        &self,
-        which: Shortcut,
-        chord: &str,
-        i18n: &I18n,
-        p: Palette,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let bound = !chord.trim().is_empty();
-        let face = if self.recording == Some(which) {
-            ChordFace::Recording(i18n.text("settings.press-shortcut"))
-        } else if bound {
-            ChordFace::Bound(shortcut::glyphs(chord))
-        } else {
-            ChordFace::Unbound(i18n.text("settings.record-shortcut"))
-        };
-        let name = match which {
-            Shortcut::Toggle => i18n.text("settings.toggle-shortcut"),
-            Shortcut::NewNote => i18n.text("settings.new-note-shortcut"),
-            Shortcut::DailyNote => i18n.text("settings.daily-note-shortcut"),
-        };
-        let clear = (bound && self.recording != Some(which)).then(|| {
-            div()
-                .id(SharedString::from(format!(
-                    "clear-shortcut-{}",
-                    which as usize
-                )))
-                .role(Role::Button)
-                .aria_label(i18n.text(match which {
-                    Shortcut::Toggle => "settings.clear-toggle-shortcut",
-                    Shortcut::NewNote => "settings.clear-new-note-shortcut",
-                    Shortcut::DailyNote => "settings.clear-daily-note-shortcut",
-                }))
-                .flex_shrink_0()
-                .cursor_pointer()
-                // Its own click, not the field's: clearing is not recording.
-                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                .on_click(self.on_click(Change::Pref(shortcut_pref(which, String::new()))))
-                .child(sized_icon(Icon::ClearField, p.subtitle, RECORDER_CLEAR))
-                .into_any_element()
-        });
-        div()
-            .id(SharedString::from(format!("shortcut-{}", which as usize)))
-            .track_focus(&self.recorders[which as usize])
-            .role(Role::Button)
-            .aria_label(if bound {
-                i18n.text_with(
-                    "settings.bound-shortcut",
-                    &[("name", &name), ("chord", chord)],
-                )
-            } else {
-                i18n.text_with("settings.unbound-shortcut", &[("name", &name)])
-            })
-            .cursor_pointer()
-            .on_click(cx.listener(move |view, _, window, cx| {
-                window.focus(&view.recorders[which as usize], cx);
-                view.start_recording(which, cx);
-            }))
-            .child(chord_face(face, clear, p))
-            .into_any_element()
-    }
-
-    /// The lines under a shortcut field: while it listens, how to answer it; after a
-    /// refusal, why.
-    fn shortcut_notes(&self, which: Shortcut, s: &Snapshot, p: Palette) -> Vec<AnyElement> {
-        let mut notes = Vec::new();
-        if self.recording == Some(which) {
-            if let Some(refusal) = self.refusal {
-                notes.push(error(s.i18n.text(refusal), p));
-            }
-        } else if let Some(refused) = &s.errors.shortcuts[which as usize] {
-            notes.push(error(refused.render(&s.i18n), p));
-        }
-        notes
-    }
-
     fn general(&self, s: &Snapshot, p: Palette, cx: &mut Context<Self>) -> Vec<Div> {
         let languages = language_options(&s.i18n, &s.preferences.editor.language);
         let language = self.select(
@@ -1206,7 +1157,6 @@ impl SettingsView {
             self.sender(|value| Change::Pref(Pref::Theme(value))),
         );
 
-        let (toggle, new_note) = (&s.preferences.hotkey, &s.preferences.new_note_hotkey);
         let summon = self.select(
             "summon",
             s.i18n.text("settings.show-on-open"),
@@ -1220,31 +1170,6 @@ impl SettingsView {
             p,
             cx,
         );
-        let mut toggle_lines = vec![line(vec![self.shortcut_field(
-            Shortcut::Toggle,
-            toggle,
-            &s.i18n,
-            p,
-            cx,
-        )])];
-        toggle_lines.extend(self.shortcut_notes(Shortcut::Toggle, s, p));
-        let mut new_note_lines = vec![line(vec![self.shortcut_field(
-            Shortcut::NewNote,
-            new_note,
-            &s.i18n,
-            p,
-            cx,
-        )])];
-        new_note_lines.extend(self.shortcut_notes(Shortcut::NewNote, s, p));
-        let mut daily_note_lines = vec![line(vec![self.shortcut_field(
-            Shortcut::DailyNote,
-            &s.preferences.daily_note_hotkey,
-            &s.i18n,
-            p,
-            cx,
-        )])];
-        daily_note_lines.extend(self.shortcut_notes(Shortcut::DailyNote, s, p));
-
         let mut startup = vec![
             checkbox(
                 "launch-at-login",
@@ -1295,14 +1220,6 @@ impl SettingsView {
             row(
                 Some(s.i18n.text("settings.language")),
                 vec![line(vec![language])],
-                p,
-            ),
-            group_gap(),
-            row(Some(s.i18n.text("settings.show-and-hide")), toggle_lines, p),
-            row(Some(s.i18n.text("settings.new-note")), new_note_lines, p),
-            row(
-                Some(s.i18n.text("settings.daily-note")),
-                daily_note_lines,
                 p,
             ),
             group_gap(),
@@ -2217,6 +2134,7 @@ impl Render for SettingsView {
             Page::Editor => self.editor(&snapshot, p, cx),
             Page::Files => self.files(&snapshot, p, cx),
             Page::Markdown => self.markdown(&snapshot, p, cx),
+            Page::Shortcuts => self.shortcuts(&snapshot, p, window, cx),
             Page::About => self.about(&snapshot, p),
         };
         let page_height = self.page_height.clone();
@@ -2364,7 +2282,7 @@ mod tests {
         assert_eq!(Page::General.step(true), Page::Editor);
         assert_eq!(Page::Markdown.step(true), Page::Files);
         assert_eq!(Page::About.step(true), Page::About);
-        assert_eq!(Page::About.step(false), Page::Files);
+        assert_eq!(Page::About.step(false), Page::Shortcuts);
     }
 
     #[::core::prelude::v1::test]
@@ -2509,6 +2427,86 @@ mod tests {
                 "the vault's settings are only read"
             );
         }
+    }
+
+    #[gpui::test]
+    fn a_shortcut_in_use_is_taken_only_once_the_person_says_so(cx: &mut gpui::TestAppContext) {
+        use super::Field;
+        use crate::{
+            platform::Shortcut,
+            shortcuts::{Owner, label},
+        };
+        let h = crate::e2e::harness::open(cx, |_| {});
+        let app = h.app.clone();
+        h.cx.update(|window, cx| app.update(cx, |app, cx| app.open_bundled_settings(window, cx)));
+        h.cx.run_until_parked();
+        let settings =
+            h.cx.update(|_, cx| cx.try_global::<OpenSettings>().map(|open| open.0))
+                .expect("the Settings window");
+        let mut cx = gpui::VisualTestContext::from_window(settings.into(), &h.cx.cx);
+        let record = |cx: &mut gpui::VisualTestContext, owner: Owner, keys: &str| {
+            settings
+                .update(cx, |view, _, cx| {
+                    view.set_page(Page::Shortcuts, cx);
+                    view.start_recording(Field { owner, slot: 0 }, cx);
+                })
+                .unwrap();
+            cx.simulate_keystrokes(keys);
+            cx.run_until_parked();
+            settings
+                .update(cx, |view, _, _| {
+                    assert!(view.recording.is_none() || view.refusal.is_some());
+                    view.conflict.is_some()
+                })
+                .unwrap()
+        };
+        let shown = |cx: &mut gpui::VisualTestContext, id: &str| {
+            app.update(cx, |app, _| label(&app.preferences.shortcuts, id))
+        };
+        let bold = Owner::Command("bold");
+        let before = shown(&mut cx, "bold");
+        let actions = shown(&mut cx, "actions");
+
+        assert!(record(&mut cx, bold, "cmd-k"), "the alert is up");
+        assert_eq!(shown(&mut cx, "bold"), before, "and nothing changed yet");
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+        settings
+            .update(&mut cx, |view, _, _| assert!(view.conflict.is_none()))
+            .expect("Escape puts the alert away, not the window");
+        assert_eq!(shown(&mut cx, "actions"), actions);
+
+        assert!(record(&mut cx, bold, "cmd-k"));
+        settings
+            .update(&mut cx, |view, _, cx| view.replace_conflict(cx))
+            .unwrap();
+        cx.run_until_parked();
+        assert_eq!(shown(&mut cx, "bold"), actions);
+        assert_eq!(shown(&mut cx, "actions"), "");
+
+        // A global shortcut's chord is taken too, and a free chord is not asked about.
+        assert!(record(&mut cx, bold, "alt-n"));
+        assert!(!record(&mut cx, bold, "ctrl-alt-j"));
+        assert_ne!(shown(&mut cx, "bold"), actions);
+        assert!(record(
+            &mut cx,
+            Owner::Global(Shortcut::NewNote),
+            "ctrl-alt-j"
+        ));
+        settings
+            .update(&mut cx, |view, _, cx| view.replace_conflict(cx))
+            .unwrap();
+        cx.run_until_parked();
+        assert_eq!(shown(&mut cx, "bold"), "");
+        app.update(&mut cx, |app, _| {
+            assert_eq!(app.preferences.new_note_hotkey, "Ctrl+Alt+J")
+        });
+
+        // A typing key is refused, and the field goes on listening.
+        assert!(!record(&mut cx, bold, "x"));
+        settings
+            .update(&mut cx, |view, _, _| assert!(view.recording.is_some()))
+            .unwrap();
     }
 
     /// Every page draws, with each control it can hold: a pop-up button the page

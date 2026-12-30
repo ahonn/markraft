@@ -31,6 +31,8 @@ mod remote_images;
 mod send;
 #[cfg_attr(not(feature = "unstable-standalone"), allow(dead_code))]
 mod settings;
+#[cfg_attr(not(feature = "unstable-standalone"), allow(dead_code))]
+mod shortcuts;
 #[cfg(feature = "unstable-standalone")]
 #[doc(hidden)]
 pub mod standalone;

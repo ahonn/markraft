@@ -45,6 +45,7 @@ mod wiki;
 mod word_boundary;
 pub use callout::{Tone as CalloutTone, callout_heading, callout_tone};
 pub use clipboard::{CopyFormat, use_system_pasteboard, write_rich_text};
+pub use completion::hint_keys;
 pub use context::{
     ContextAction, ContextFontRun, ContextRequest, ContextTarget, ContextText, ContextTextMap,
     ContextTextPresentation, EditCapabilities, TextTransformation,
@@ -254,8 +255,14 @@ fn mapped_shortcut(key: &str) -> String {
 }
 
 pub fn bind_keys(cx: &mut App) {
+    cx.bind_keys(key_bindings());
+}
+
+/// Every binding [`bind_keys`] registers, in the order it registers them.
+pub fn key_bindings() -> Vec<KeyBinding> {
+    let mut bindings = Vec::new();
     macro_rules! bind { ($($key:literal => $action:ident),* $(,)?) => {
-        cx.bind_keys([$(KeyBinding::new(shortcut_key($key), $action, Some("Markraft"))),*]);
+        bindings.extend([$(KeyBinding::new(shortcut_key($key), $action, Some("Markraft"))),*]);
     }; }
     bind! {
         "backspace" => Backspace, "delete" => Delete, "enter" => Enter,
@@ -289,10 +296,10 @@ pub fn bind_keys(cx: &mut App) {
         "cmd-backspace" => DeleteToLineStart, "cmd-delete" => DeleteToLineEnd,
     }
     #[cfg(not(windows))]
-    cx.bind_keys(emacs_key_bindings());
-    cx.bind_keys(list_key_bindings());
+    bindings.extend(emacs_key_bindings());
+    bindings.extend(list_key_bindings());
     #[cfg(windows)]
-    cx.bind_keys([
+    bindings.extend([
         KeyBinding::new("win-.", CharacterPalette, Some("Markraft")),
         KeyBinding::new("ctrl-shift-7", Ordered, Some("Markraft")),
         KeyBinding::new("ctrl-shift-8", Bullet, Some("Markraft")),
@@ -308,7 +315,8 @@ pub fn bind_keys(cx: &mut App) {
     ]);
     // Last, so that at the same context depth an extension's bindings win while its
     // identifier is in the editor's key context.
-    typeahead::bind_keys(cx);
+    bindings.extend(typeahead::key_bindings());
+    bindings
 }
 
 /// The Emacs keys every macOS text view takes. Not while an extension reads

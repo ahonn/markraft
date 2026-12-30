@@ -4,7 +4,7 @@ use super::*;
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests;
 
-type FormatItem = (String, &'static str, Intent, bool);
+type FormatItem = (String, String, Intent, bool);
 
 /// How many capsules stand beside the mode badge before the rest fold into a count.
 const CAPSULES_SHOWN: usize = 2;
@@ -183,7 +183,7 @@ impl WorkspaceView {
         items
             .into_iter()
             .map(|(label, intent, active)| {
-                let shortcut = super::shortcut_label(&intent);
+                let shortcut = super::shortcut_label(&self.preferences.shortcuts, &intent);
                 (self.i18n.text(label), shortcut, intent, active)
             })
             .collect()
@@ -482,7 +482,7 @@ impl WorkspaceView {
                         )
                         .child(self.toolbar_button(
                             "format-link",
-                            self.i18n.text("surfaces.format.link"),
+                            self.with_shortcut(&self.i18n.text("surfaces.format.link"), "link"),
                             Icon::Link,
                             Intent::Link,
                             Some(linked),
@@ -490,7 +490,10 @@ impl WorkspaceView {
                         ))
                         .child(self.toolbar_button(
                             "format-inline-code",
-                            self.i18n.text("surfaces.format.inline-code"),
+                            self.with_shortcut(
+                                &self.i18n.text("surfaces.format.inline-code"),
+                                "inline-code",
+                            ),
                             Icon::Code,
                             Intent::Mark(doc::Inline::Code),
                             Some(doc::Inline::Code.is_active(&marks)),
@@ -499,7 +502,10 @@ impl WorkspaceView {
                         .child(self.format_divider())
                         .child(self.toolbar_button(
                             "format-code-block",
-                            self.i18n.text("surfaces.format.code-block"),
+                            self.with_shortcut(
+                                &self.i18n.text("surfaces.format.code-block"),
+                                "code-block",
+                            ),
                             Icon::CodeBlock,
                             Intent::Block(doc::Block::Code),
                             Some(kind == Some(doc::Block::Code)),
@@ -507,7 +513,7 @@ impl WorkspaceView {
                         ))
                         .child(self.toolbar_button(
                             "format-quote",
-                            self.i18n.text("surfaces.format.quote"),
+                            self.with_shortcut(&self.i18n.text("surfaces.format.quote"), "quote"),
                             Icon::Quote,
                             Intent::Block(doc::Block::Quote),
                             Some(kind == Some(doc::Block::Quote)),
@@ -886,7 +892,7 @@ impl WorkspaceView {
                         s.child(icon(Icon::Check, self.look.chrome.text))
                     }))
                     .child(div().flex_1().child(label))
-                    .child(self.shortcut(hint)),
+                    .child(self.shortcut(&hint)),
             );
         }
         div()

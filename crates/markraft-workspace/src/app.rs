@@ -1874,7 +1874,7 @@ impl WorkspaceView {
     #[cfg(test)]
     #[cfg_attr(coverage_nightly, coverage(off))]
     pub(crate) fn shown_error(&self) -> Option<String> {
-        self.feedback.error().map(|error| error.render(&self.i18n))
+        self.feedback.error().map(|error| self.error_text(error))
     }
     #[cfg(test)]
     #[cfg_attr(coverage_nightly, coverage(off))]
@@ -3251,7 +3251,14 @@ fn scaled(mut style: EditorStyle, size: f32) -> EditorStyle {
 }
 
 pub fn bind_app_keys(cx: &mut App) {
-    cx.bind_keys([
+    cx.bind_keys(app_key_bindings());
+    ui::settings::bind_keys(cx);
+}
+
+/// Every binding [`bind_app_keys`] registers for the workspace. A shortcut added here
+/// also needs its command in the catalogue of [`crate::shortcuts`].
+pub(crate) fn app_key_bindings() -> Vec<KeyBinding> {
+    vec![
         KeyBinding::new("up", markraft_gpui::Up, Some("WorkspaceView")),
         KeyBinding::new("down", markraft_gpui::Down, Some("WorkspaceView")),
         KeyBinding::new("enter", markraft_gpui::Enter, Some("WorkspaceView")),
@@ -3402,8 +3409,7 @@ pub fn bind_app_keys(cx: &mut App) {
             ResetTextSize,
             Some("WorkspaceView"),
         ),
-    ]);
-    ui::settings::bind_keys(cx);
+    ]
 }
 
 impl gpui::EventEmitter<crate::host::WorkspaceEvent> for WorkspaceView {}

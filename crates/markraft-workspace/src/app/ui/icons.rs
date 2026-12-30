@@ -83,6 +83,8 @@ define_icons! {
     #[cfg(feature = "unstable-standalone")]
     Markdown => "doc.plaintext",
     #[cfg(feature = "unstable-standalone")]
+    Keyboard => "keyboard",
+    #[cfg(feature = "unstable-standalone")]
     About => "info.circle",
     Bold => "bold",
     Italic => "italic",

@@ -127,15 +127,41 @@ impl CompletionList<'_> {
     }
 }
 
+/// The keys of a shortcut hint, one per cap. macOS writes a chord as glyphs (`⌘F5`): each
+/// modifier is a key and what follows them is one more, whatever its length. Windows
+/// joins named keys with `+`. Anything else is read a character at a time.
+pub fn hint_keys(hint: &str) -> Vec<String> {
+    const MODIFIERS: [char; 4] = ['⌃', '⌥', '⇧', '⌘'];
+    if hint.contains('+') {
+        return hint
+            .split('+')
+            .filter(|part| !part.is_empty())
+            .map(str::to_owned)
+            .collect();
+    }
+    let key = hint.trim_start_matches(MODIFIERS);
+    let function = key
+        .strip_prefix('F')
+        .is_some_and(|n| n.parse::<u8>().is_ok());
+    if key.is_empty() || (key.len() == hint.len() && !function) {
+        return hint.chars().map(String::from).collect();
+    }
+    let modifiers = &hint[..hint.len() - key.len()];
+    let mut keys: Vec<_> = modifiers.chars().map(String::from).collect();
+    keys.push(key.to_owned());
+    keys
+}
+
 /// A shortcut hint drawn one key per cap.
 fn keycaps(hint: &str, style: &EditorStyle) -> Div {
     div()
         .flex()
         .flex_shrink_0()
         .gap(px(3.))
-        .children(hint.chars().map(|key| {
+        .children(hint_keys(hint).into_iter().map(|key| {
             div()
-                .w(px(17.))
+                .min_w(px(17.))
+                .when(key.chars().count() > 1, |cap| cap.px(px(4.)))
                 .h(px(18.))
                 .flex()
                 .items_center()
@@ -145,6 +171,22 @@ fn keycaps(hint: &str, style: &EditorStyle) -> Div {
                 .border_color(style.popup_border)
                 .text_size(px(11.))
                 .text_color(style.muted_text)
-                .child(key.to_string())
+                .child(key)
         }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::hint_keys;
+
+    #[::core::prelude::v1::test]
+    fn a_hint_has_one_cap_for_each_key() {
+        assert_eq!(hint_keys("⇧⌘7"), ["⇧", "⌘", "7"]);
+        assert_eq!(hint_keys("⌘F12"), ["⌘", "F12"]);
+        assert_eq!(hint_keys("⌃Space"), ["⌃", "Space"]);
+        assert_eq!(hint_keys("F5"), ["F5"]);
+        assert_eq!(hint_keys("Ctrl+Shift+S"), ["Ctrl", "Shift", "S"]);
+        assert_eq!(hint_keys("↑↓"), ["↑", "↓"]);
+        assert!(hint_keys("").is_empty());
+    }
 }
