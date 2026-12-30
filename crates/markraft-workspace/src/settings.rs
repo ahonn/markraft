@@ -4,6 +4,7 @@
 //!
 //! [`SettingsFile`] owns the file. Writes go through a thread of its own, so a
 //! slow disk never holds the window.
+use crate::shortcuts::ShortcutOverrides;
 use crate::{
     EditorPreferences,
     fs::StoreError,
@@ -76,6 +77,8 @@ pub struct Preferences {
     pub menu_bar_icon: bool,
     /// The note window is left out of screenshots, recordings and shared screens.
     pub hide_from_capture: bool,
+    /// The commands whose shortcuts differ from the defaults; see [`crate::shortcuts`].
+    pub shortcuts: ShortcutOverrides,
 }
 
 impl Default for Preferences {
@@ -96,6 +99,7 @@ impl Default for Preferences {
             follow_pointer: false,
             menu_bar_icon: true,
             hide_from_capture: false,
+            shortcuts: ShortcutOverrides::new(),
         }
     }
 }
@@ -122,6 +126,7 @@ impl Preferences {
             follow_pointer: false,
             menu_bar_icon: true,
             hide_from_capture: false,
+            shortcuts: ShortcutOverrides::new(),
         }
     }
 
@@ -161,7 +166,8 @@ pub enum Summon {
 /// One preference as the settings window sets it: the vocabulary the window
 /// speaks, with [`Pref::apply`] the one place each word meets its field. The
 /// window's bounds are the window's to remember, not the settings window's to
-/// set, so they have no word here.
+/// set, so they have no word here. Nor have the shortcuts, where one change can
+/// take a chord from another: see [`crate::shortcuts::Assignment`].
 #[derive(Clone, Debug, PartialEq)]
 pub enum Pref {
     TextChecking(TextCheckingPreferences),
@@ -173,12 +179,6 @@ pub enum Pref {
     EmojiCharacters(bool),
     RemoteImages(bool),
     AnimateImages(bool),
-    /// The global shortcut that shows the note. Empty turns it off.
-    Hotkey(String),
-    /// The global shortcut that opens a new note. Empty turns it off.
-    NewNoteHotkey(String),
-    /// The global shortcut that opens today's daily note. Empty turns it off.
-    DailyNoteHotkey(String),
     /// Rounded and kept within [`EditorPreferences::TEXT_SIZES`].
     TextSize(f32),
     HideOnDeactivate(bool),
@@ -219,9 +219,6 @@ impl Pref {
             Pref::EmojiCharacters(on) => preferences.editor.emoji_characters = on,
             Pref::RemoteImages(on) => preferences.editor.remote_images = on,
             Pref::AnimateImages(on) => preferences.editor.animate_images = on,
-            Pref::Hotkey(shortcut) => preferences.hotkey = shortcut,
-            Pref::NewNoteHotkey(shortcut) => preferences.new_note_hotkey = shortcut,
-            Pref::DailyNoteHotkey(shortcut) => preferences.daily_note_hotkey = shortcut,
             Pref::TextSize(size) => {
                 let range = EditorPreferences::TEXT_SIZES;
                 preferences.editor.text_size = size.round().clamp(*range.start(), *range.end());
@@ -585,6 +582,7 @@ mod tests {
             follow_pointer: true,
             menu_bar_icon: false,
             hide_from_capture: true,
+            shortcuts: ShortcutOverrides::from([("bold".into(), vec!["cmd-j".into()])]),
         }
     }
 
@@ -727,9 +725,6 @@ mod tests {
             Pref::EmojiCharacters(editor.emoji_characters),
             Pref::RemoteImages(editor.remote_images),
             Pref::AnimateImages(editor.animate_images),
-            Pref::Hotkey(changed.hotkey.clone()),
-            Pref::NewNoteHotkey(changed.new_note_hotkey.clone()),
-            Pref::DailyNoteHotkey(changed.daily_note_hotkey.clone()),
             Pref::TextSize(editor.text_size),
             Pref::HideOnDeactivate(changed.hide_on_deactivate),
             Pref::AlwaysOnTop(changed.always_on_top),
@@ -761,6 +756,11 @@ mod tests {
         // The window remembers its own bounds; no setting speaks for them.
         applied.window_bounds = changed.window_bounds;
         applied.settings_window = changed.settings_window.clone();
+        // Shortcuts are assigned rather than set.
+        applied.hotkey = changed.hotkey.clone();
+        applied.new_note_hotkey = changed.new_note_hotkey.clone();
+        applied.daily_note_hotkey = changed.daily_note_hotkey.clone();
+        applied.shortcuts = changed.shortcuts.clone();
         assert_eq!(applied, changed);
     }
 

@@ -108,7 +108,7 @@ pub fn debug_info() -> String {
 
 /// The global shortcuts: one shows and hides the note, one opens a new note, and one
 /// opens today's daily note.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum Shortcut {
     Toggle,
     NewNote,

@@ -1,7 +1,8 @@
-//! The global shortcut as the Settings window records and draws it. A shortcut is kept
-//! as the string `global-hotkey` parses (`Alt+N`, `Ctrl+Shift+Space`), because that
-//! is what the settings file has always held.
+//! What a keystroke means to a shortcut field that is listening. A global shortcut is
+//! kept as the string `global-hotkey` parses (`Alt+N`, `Ctrl+Shift+Space`), because that
+//! is what the settings file has always held; a command's is kept as GPUI spells it.
 
+use crate::shortcuts::{Chord, is_reserved};
 use gpui::Keystroke;
 
 /// What one keystroke does to a recorder that is listening.
@@ -14,21 +15,62 @@ pub(super) enum Recorded {
     /// Backspace or Delete on its own: no shortcut at all.
     Cleared,
     Bound(String),
-    /// A chord that cannot be a global shortcut, and the message ID that says why.
+    /// A chord that cannot be the shortcut, and the message ID that says why.
     Refused(&'static str),
 }
 
-pub(super) fn record(keystroke: &Keystroke) -> Recorded {
+const RESERVED: &str = if cfg!(windows) {
+    "shortcuts.reserved-windows"
+} else {
+    "shortcuts.reserved"
+};
+
+/// What the keystroke says to the recorder itself, rather than as a chord.
+fn answer(keystroke: &Keystroke) -> Option<Recorded> {
     let held = &keystroke.modifiers;
     let bare = !(held.control || held.alt || held.shift || held.platform);
     match keystroke.key.as_str() {
-        "escape" if bare => return Recorded::Cancelled,
-        "backspace" | "delete" if bare => return Recorded::Cleared,
-        "shift" | "control" | "alt" | "platform" | "function" | "capslock" => {
-            return Recorded::Waiting;
+        "escape" if bare => Some(Recorded::Cancelled),
+        "backspace" | "delete" if bare => Some(Recorded::Cleared),
+        "" | "shift" | "control" | "alt" | "platform" | "function" | "capslock" => {
+            Some(Recorded::Waiting)
         }
-        _ => {}
+        _ => None,
     }
+}
+
+/// A chord for one of the app's own commands. The keys that type and move the caret stay
+/// theirs, and so does the one chord vim's Normal mode takes ahead of the app.
+pub(super) fn record_command(keystroke: &Keystroke, vim: bool) -> Recorded {
+    if let Some(answer) = answer(keystroke) {
+        return answer;
+    }
+    let chord = Chord::of(keystroke);
+    let spelled = chord.spelled();
+    if keystroke.modifiers.function || Chord::parse(&spelled).is_none() {
+        Recorded::Refused("shortcuts.invalid-key")
+    } else if chord.is_fixed() {
+        Recorded::Refused(RESERVED)
+    } else if is_reserved(&chord) {
+        Recorded::Refused("shortcuts.fixed")
+    } else if vim && Chord::parse("ctrl-r").as_ref() == Some(&chord) {
+        Recorded::Refused("shortcuts.reserved-vim")
+    } else {
+        Recorded::Bound(spelled)
+    }
+}
+
+/// A chord for a global shortcut. One that works in every app, such as ⌘C, would stop
+/// working in all of them.
+pub(super) fn record(keystroke: &Keystroke) -> Recorded {
+    if let Some(answer) = answer(keystroke) {
+        return answer;
+    }
+    let chord = Chord::of(keystroke);
+    if !chord.is_fixed() && is_reserved(&chord) {
+        return Recorded::Refused("shortcuts.fixed");
+    }
+    let held = &keystroke.modifiers;
     let Some(key) = key_name(&keystroke.key) else {
         return Recorded::Refused("settings.shortcut-invalid-key");
     };
@@ -127,77 +169,6 @@ fn key_name(key: &str) -> Option<&'static str> {
         "pagedown" => "PageDown",
         _ => return None,
     })
-}
-
-/// A stored shortcut as the glyphs it is read in: `Alt+N` is `⌥ N`. Anything the
-/// glyphs do not cover is shown as written, so a hand-edited file still reads.
-pub(super) fn glyphs(shortcut: &str) -> Vec<String> {
-    shortcut
-        .split('+')
-        .map(str::trim)
-        .filter(|part| !part.is_empty())
-        .map(|part| {
-            match part.to_ascii_uppercase().as_str() {
-                "CTRL" | "CONTROL" => {
-                    if cfg!(windows) {
-                        "Ctrl"
-                    } else {
-                        "⌃"
-                    }
-                }
-                "ALT" | "OPTION" => {
-                    if cfg!(windows) {
-                        "Alt"
-                    } else {
-                        "⌥"
-                    }
-                }
-                "SHIFT" => {
-                    if cfg!(windows) {
-                        "Shift"
-                    } else {
-                        "⇧"
-                    }
-                }
-                "CMD" | "COMMAND" | "SUPER" | "CMDORCTRL" | "COMMANDORCONTROL" => {
-                    if cfg!(windows) {
-                        "Win"
-                    } else {
-                        "⌘"
-                    }
-                }
-                "UP" | "ARROWUP" => "↑",
-                "DOWN" | "ARROWDOWN" => "↓",
-                "LEFT" | "ARROWLEFT" => "←",
-                "RIGHT" | "ARROWRIGHT" => "→",
-                "ENTER" => "↩",
-                "BACKSPACE" => "⌫",
-                "DELETE" => "⌦",
-                "ESCAPE" | "ESC" => "⎋",
-                "TAB" => "⇥",
-                "BACKQUOTE" => "`",
-                "MINUS" => "-",
-                "EQUAL" => "=",
-                "BRACKETLEFT" => "[",
-                "BRACKETRIGHT" => "]",
-                "BACKSLASH" => "\\",
-                "SEMICOLON" => ";",
-                "QUOTE" => "'",
-                "COMMA" => ",",
-                "PERIOD" => ".",
-                "SLASH" => "/",
-                // A letter reads as its capital; a named key (`Space`, `F5`) as written.
-                _ => {
-                    let key = part.strip_prefix("Key").filter(|key| key.len() == 1);
-                    return match key.unwrap_or(part) {
-                        single if single.len() == 1 => single.to_uppercase(),
-                        named => named.to_owned(),
-                    };
-                }
-            }
-            .to_owned()
-        })
-        .collect()
 }
 
 #[cfg(test)]
@@ -313,21 +284,67 @@ mod tests {
         ));
     }
 
+    // What the page draws a global shortcut by must read every one it can record.
     #[::core::prelude::v1::test]
-    fn a_stored_shortcut_reads_as_glyphs() {
-        if cfg!(windows) {
-            assert_eq!(glyphs("Alt+N"), ["Alt", "N"]);
-            assert_eq!(glyphs("Ctrl+Shift+Space"), ["Ctrl", "Shift", "Space"]);
-            assert_eq!(glyphs("alt+n"), ["Alt", "N"]);
-            assert_eq!(glyphs("CmdOrCtrl+KeyK"), ["Win", "K"]);
-            assert_eq!(glyphs("Alt+Shift+Slash"), ["Alt", "Shift", "/"]);
-        } else {
-            assert_eq!(glyphs("Alt+N"), ["⌥", "N"]);
-            assert_eq!(glyphs("Ctrl+Shift+Space"), ["⌃", "⇧", "Space"]);
-            assert_eq!(glyphs("alt+n"), ["⌥", "N"]);
-            assert_eq!(glyphs("CmdOrCtrl+KeyK"), ["⌘", "K"]);
-            assert_eq!(glyphs("Alt+Shift+Slash"), ["⌥", "⇧", "/"]);
+    fn a_recorded_global_shortcut_is_the_chord_that_was_pressed() {
+        for (key, modifiers) in [
+            ("n", with(false, true, false, false)),
+            ("!", with(true, false, true, false)),
+            ("?", with(false, true, true, false)),
+            ("up", with(true, true, false, false)),
+            ("space", with(true, false, false, false)),
+            ("pagedown", with(false, false, false, true)),
+            ("`", with(false, false, false, true)),
+            ("f12", with(true, false, false, false)),
+        ] {
+            let Recorded::Bound(shortcut) = press(key, modifiers) else {
+                panic!("{key} was not bound");
+            };
+            let pressed = Chord::of(&Keystroke {
+                modifiers,
+                key: key.into(),
+                key_char: None,
+            });
+            assert_eq!(Chord::parse_global(&shortcut), Some(pressed), "{shortcut}");
         }
-        assert!(glyphs("").is_empty());
+    }
+
+    #[::core::prelude::v1::test]
+    fn a_command_takes_any_chord_but_the_typing_keys() {
+        let press = |key: &str, modifiers, vim| {
+            record_command(
+                &Keystroke {
+                    modifiers,
+                    key: key.into(),
+                    key_char: None,
+                },
+                vim,
+            )
+        };
+        let command = with(false, false, false, true);
+        assert_eq!(press("&", command, false), Recorded::Bound("cmd-&".into()));
+        assert_eq!(press("-", command, false), Recorded::Bound("cmd--".into()));
+        assert_eq!(
+            press("f5", Modifiers::default(), false),
+            Recorded::Bound("f5".into())
+        );
+        assert_eq!(
+            press("a", Modifiers::default(), false),
+            Recorded::Refused(RESERVED)
+        );
+        assert_eq!(
+            press("tab", with(false, false, true, false), false),
+            Recorded::Refused(RESERVED)
+        );
+        let control = with(true, false, false, false);
+        assert_eq!(press("r", control, false), Recorded::Bound("ctrl-r".into()));
+        assert_eq!(
+            press("r", control, true),
+            Recorded::Refused("shortcuts.reserved-vim")
+        );
+        assert_eq!(
+            press("escape", Modifiers::default(), true),
+            Recorded::Cancelled
+        );
     }
 }

@@ -69,7 +69,7 @@ pub fn debug_info() -> String {
 
 /// The global shortcuts: one shows and hides the note, one opens a new note, and one
 /// opens today's daily note.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum Shortcut {
     Toggle,
     NewNote,
@@ -709,6 +709,7 @@ pub(crate) mod symbols {
             "paperplane" => '\u{E724}',
             "doc.text" | "doc.plaintext" => '\u{E8A5}',
             "gearshape" => '\u{E713}',
+            "keyboard" => '\u{E765}',
             "info.circle" | "questionmark" => '\u{E946}',
             "bold" => '\u{E8DD}',
             "italic" => '\u{E8DB}',

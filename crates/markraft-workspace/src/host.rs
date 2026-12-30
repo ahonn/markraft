@@ -29,6 +29,9 @@ pub enum WorkspaceEvent {
     ReportIssue,
     RevealLogs,
     LocaleChanged(crate::locale::I18n),
+    /// The keymap changed, so a menu bar that shows its keys is out of date. Only the
+    /// standalone application changes it.
+    ShortcutsChanged(crate::locale::I18n),
 }
 /// What a workspace save committed: the revision, each note's outcome and the
 /// Markdown paths when the notes are files. The headless library's receipt is

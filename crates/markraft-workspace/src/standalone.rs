@@ -39,6 +39,11 @@ pub mod updater {
 use gpui::{Context, Window};
 use std::path::PathBuf;
 
+/// Make the keymap the one `preferences` ask for, once every binding is registered.
+pub fn apply_shortcuts(preferences: &settings::Preferences, cx: &mut gpui::App) {
+    crate::shortcuts::apply(&preferences.shortcuts, cx);
+}
+
 /// What the application hands over to build its view from.
 pub struct StandaloneParts {
     /// The notes folder, when one could be opened.

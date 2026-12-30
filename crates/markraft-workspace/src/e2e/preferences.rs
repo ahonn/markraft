@@ -314,3 +314,76 @@ fn a_setting_changed_without_a_notes_folder_is_kept(cx: &mut TestAppContext) {
     };
     assert!(kept, "the setting did not reach the settings file");
 }
+
+/// Change one command's shortcut as the Settings window does.
+fn assign(h: &mut super::harness::Harness, id: &'static str, chords: &[&str]) {
+    use crate::shortcuts::{Assignment, Chord};
+    let chords = chords.iter().filter_map(|key| Chord::parse(key)).collect();
+    let app = h.app.clone();
+    h.cx.update(|window, cx| {
+        app.update(cx, |app, cx| {
+            app.assign_shortcut(Assignment::Command(id, chords), window, cx)
+        })
+    });
+    h.cx.run_until_parked();
+}
+
+#[gpui::test]
+fn a_changed_shortcut_replaces_the_old_one_at_once(cx: &mut TestAppContext) {
+    let mut h = open(cx, |_| {});
+    assign(&mut h, "bold", &["ctrl-alt-j"]);
+    h.type_text("word");
+    h.keys("cmd-a cmd-b");
+    assert_eq!(h.markdown(), "word", "the old shortcut does nothing");
+    h.keys("ctrl-alt-j");
+    assert_eq!(h.markdown(), "**word**");
+    let saved = h.saved_preferences(|p| !p.shortcuts.is_empty()).unwrap();
+    assert_eq!(saved.shortcuts["bold"], ["ctrl-alt-j"]);
+
+    // Its default again, the settings file holds nothing for it.
+    assign(&mut h, "bold", &["cmd-b"]);
+    h.keys("cmd-b");
+    assert_eq!(h.markdown(), "word");
+    h.keys("ctrl-alt-j");
+    assert_eq!(h.markdown(), "word");
+    assert!(h.saved_preferences(|p| p.shortcuts.is_empty()).is_some());
+}
+
+// A command of the window and one of the editor swap chords: the deeper context of the
+// editor's must not decide who has which.
+#[gpui::test]
+fn a_shortcut_taken_from_another_command_runs_only_the_new_one(cx: &mut TestAppContext) {
+    let mut h = open(cx, |_| {});
+    h.type_text("word");
+    assign(&mut h, "bold", &["cmd-k"]);
+    h.keys("cmd-a cmd-k");
+    assert_eq!(h.markdown(), "**word**");
+    assert_eq!(
+        h.app.update(h.cx, |app, cx| app.test_action_labels(cx)),
+        None,
+        "the actions panel gave its shortcut up"
+    );
+    assign(&mut h, "actions", &["cmd-b"]);
+    h.keys("cmd-b");
+    assert!(
+        h.app
+            .update(h.cx, |app, cx| app.test_action_labels(cx))
+            .is_some()
+    );
+}
+
+#[gpui::test]
+fn restoring_the_defaults_brings_every_shortcut_back(cx: &mut TestAppContext) {
+    let mut h = open(cx, |preferences| {
+        preferences.hotkey = "Ctrl+Alt+M".into();
+        preferences.daily_note_hotkey = "Alt+N".into();
+    });
+    assign(&mut h, "bold", &[]);
+    let app = h.app.clone();
+    h.cx.update(|window, cx| app.update(cx, |app, cx| app.restore_shortcuts(window, cx)));
+    let saved = h.saved_preferences(|p| p.hotkey == "Alt+N").unwrap();
+    assert!(saved.shortcuts.is_empty() && saved.daily_note_hotkey.is_empty());
+    h.type_text("word");
+    h.keys("cmd-a cmd-b");
+    assert_eq!(h.markdown(), "**word**");
+}

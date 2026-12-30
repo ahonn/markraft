@@ -11,6 +11,7 @@ use super::{WorkspaceView, apply_markdown_style};
 use crate::EditorLocaleExt;
 use crate::platform::Shortcut;
 use crate::settings::{Pref, Preferences};
+use crate::shortcuts::{Assignment, global_mut};
 use gpui::{Context, Window};
 
 impl WorkspaceView {
@@ -84,6 +85,14 @@ impl WorkspaceView {
         }
         if before.daily_note_hotkey != now.daily_note_hotkey {
             self.apply_shortcut(Shortcut::DailyNote, before);
+        }
+        // A host's keymap is its own, so only the application's window changes one.
+        if before.shortcuts != now.shortcuts && !self.embedded {
+            crate::shortcuts::apply(&now.shortcuts, cx);
+            self.refresh_slash_commands();
+            cx.emit(crate::host::WorkspaceEvent::ShortcutsChanged(
+                self.i18n.clone(),
+            ));
         }
         if before.editor.text_size != now.editor.text_size
             || before.editor.font != now.editor.font
@@ -206,6 +215,55 @@ impl WorkspaceView {
     #[cfg(test)]
     pub(crate) fn test_query_text(&self, cx: &gpui::App) -> String {
         self.query().read(cx).text().to_owned()
+    }
+
+    /// Change one shortcut, taking its chord from whatever else had it. The chord is let
+    /// go of first, since the system gives a global shortcut to one holder. If it then
+    /// refuses the new one, everything goes back to what it was.
+    pub(crate) fn assign_shortcut(
+        &mut self,
+        assignment: Assignment,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.settings_errors.shortcuts = Default::default();
+        let before = self.preferences.clone();
+        assignment.release_others(&mut self.preferences);
+        self.apply_preferences(&before, window, cx);
+        let released = self.preferences.clone();
+        assignment.apply(&mut self.preferences);
+        self.apply_preferences(&released, window, cx);
+        if self.settings_errors.shortcuts.iter().any(Option::is_some) {
+            let refused = std::mem::replace(&mut self.preferences, before);
+            self.apply_preferences(&refused, window, cx);
+        }
+        self.schedule_save(cx);
+        cx.notify();
+    }
+
+    /// Every shortcut as a new copy of the app has it.
+    pub(crate) fn restore_shortcuts(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.settings_errors.shortcuts = Default::default();
+        let defaults = Preferences::default();
+        let before = self.preferences.clone();
+        self.preferences.shortcuts.clear();
+        // Let go of all three first: one may hold another's default.
+        for which in Shortcut::ALL {
+            if crate::shortcuts::global(&before, which)
+                != crate::shortcuts::global(&defaults, which)
+            {
+                global_mut(&mut self.preferences, which).clear();
+            }
+        }
+        self.apply_preferences(&before, window, cx);
+        let released = self.preferences.clone();
+        for which in Shortcut::ALL {
+            *global_mut(&mut self.preferences, which) =
+                crate::shortcuts::global(&defaults, which).to_owned();
+        }
+        self.apply_preferences(&released, window, cx);
+        self.schedule_save(cx);
+        cx.notify();
     }
 
     /// Register the global shortcut the preferences now name for `which`. One the

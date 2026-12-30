@@ -201,7 +201,10 @@ impl WorkspaceView {
                 .then(|| edit == TableEdit::Align(table.alignment));
             pill = pill.child(self.format_button(
                 id,
-                self.i18n.text(label),
+                super::shortcut_id(&Intent::Table(edit)).map_or_else(
+                    || self.i18n.text(label),
+                    |command| self.with_shortcut(&self.i18n.text(label), command),
+                ),
                 edit.icon(),
                 Intent::Table(edit),
                 toggled,
