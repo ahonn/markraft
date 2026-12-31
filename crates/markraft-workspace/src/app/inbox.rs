@@ -6,6 +6,7 @@
 use super::*;
 use crate::inbox::{self, Entry};
 use crate::persistence::NewNote;
+use std::path::Path;
 
 /// The entry last started, until the note is left.
 pub(super) struct StartedEntry {
@@ -17,18 +18,30 @@ impl WorkspaceView {
     /// The inbox note's id, when the library has it.
     fn inbox_note(&self) -> Option<String> {
         let library = &self.notes.library;
-        let path = self
-            .path
-            .as_ref()
-            .map(|root| root.join(&library.workspace.inbox.path));
-        library
-            .notes
-            .iter()
-            .find(|note| match &path {
-                Some(path) => note.path.as_ref() == Some(path),
-                None => note.logical_key.as_deref() == Some(inbox::RECORD_KEY),
+        let Some(root) = &self.path else {
+            return library
+                .notes
+                .iter()
+                .find(|note| note.logical_key.as_deref() == Some(inbox::RECORD_KEY))
+                .map(|note| note.id.clone());
+        };
+        let path = root.join(&library.workspace.inbox.path);
+        let at = |matches: &dyn Fn(&Path) -> bool| {
+            library
+                .notes
+                .iter()
+                .find(|note| note.path.as_deref().is_some_and(matches))
+                .map(|note| note.id.clone())
+        };
+        at(&|held| held == path).or_else(|| {
+            // On most disks `Inbox.md` also opens `inbox.md`. Asked of the disk, since
+            // on others they are two notes.
+            let folded = path.to_string_lossy().to_lowercase();
+            at(&|held| {
+                held.to_string_lossy().to_lowercase() == folded
+                    && matches!((held.canonicalize(), path.canonicalize()), (Ok(a), Ok(b)) if a == b)
             })
-            .map(|note| note.id.clone())
+        })
     }
 
     /// The inbox shortcut: bring the inbox forward with an entry started, or put the

@@ -104,6 +104,19 @@ impl InboxFields {
         cx.notify();
     }
 
+    pub(super) fn set_locale(&self, i18n: &I18n, cx: &mut Context<SettingsView>) {
+        for (field, label) in [
+            (&self.path, "settings.inbox-path"),
+            (&self.entry, "settings.inbox-entry"),
+            (&self.heading, "settings.inbox-heading"),
+        ] {
+            field.update(cx, |editor, cx| {
+                editor.set_messages(i18n.editor_messages(), cx);
+                editor.set_aria_label(i18n.text(label), cx);
+            });
+        }
+    }
+
     pub(super) fn set_dark(&self, dark: bool, cx: &mut Context<SettingsView>) {
         for field in [&self.path, &self.entry, &self.heading] {
             field.update(cx, |editor, cx| {
