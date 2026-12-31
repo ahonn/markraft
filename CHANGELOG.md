@@ -1,3 +1,17 @@
+## 1.2.0 (2026-12-31)
+
+### Features
+
+- Change keyboard shortcuts in Settings.
+- Add an entry to your inbox note from ⌘K or a global shortcut.
+- Pin or unpin a note with ⇧⌘P.
+- Save images in the folder your Obsidian vault uses.
+- Make the note window translucent in Settings.
+
+### Fixes
+
+- Keep Shift when you record a global shortcut such as ⌃⇧1.
+
 ## 1.1.1 (2026-12-28)
 
 ### Fixes
