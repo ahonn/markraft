@@ -684,6 +684,27 @@ mod tests {
     }
 
     #[test]
+    fn an_empty_folder_puts_images_in_the_workspace_itself() {
+        let root = tempfile::tempdir().unwrap();
+        let journal = tempfile::tempdir().unwrap();
+        fs::create_dir(root.path().join("Work")).unwrap();
+        let inserted = insert(
+            vec![Asset::Image(gpui::Image::from_bytes(
+                gpui::ImageFormat::Png,
+                b"test image".to_vec(),
+            ))],
+            &root.path().join("Work/note.md"),
+            root.path(),
+            &AttachmentPolicy::WorkspaceFolder(PathBuf::new()),
+            ImageNaming::RandomId,
+            journal.path(),
+        )
+        .unwrap();
+        let name = inserted.urls[0].strip_prefix("../").expect("one level up");
+        assert_eq!(fs::read(root.path().join(name)).unwrap(), b"test image");
+    }
+
+    #[test]
     fn an_image_can_be_named_for_its_note_and_when_it_came() {
         assert_eq!(time_stamp(1_790_165_105_000), "2026-09-23 12.05.05");
         let folder = tempfile::tempdir().unwrap();

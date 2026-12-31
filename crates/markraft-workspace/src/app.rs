@@ -185,6 +185,10 @@ pub struct WorkspaceView {
     /// cannot be used here.
     #[cfg(feature = "unstable-standalone")]
     obsidian_daily: Option<crate::daily::DailySettings>,
+    /// The image setting that matches the vault's attachment folder, read with
+    /// `obsidian_daily`. `None` when there is none to offer.
+    #[cfg(feature = "unstable-standalone")]
+    obsidian_images: Option<crate::storage::AttachmentPolicy>,
     /// Whether Markraft was the active app at the last poll, so the note hides once
     /// when another app takes over rather than on every poll after.
     app_active: bool,
@@ -530,6 +534,8 @@ impl WorkspaceView {
             launch_at_login: None,
             #[cfg(feature = "unstable-standalone")]
             obsidian_daily: None,
+            #[cfg(feature = "unstable-standalone")]
+            obsidian_images: None,
             app_active: true,
             title_drag: false,
             settings_open: false,

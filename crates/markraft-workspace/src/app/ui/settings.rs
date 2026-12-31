@@ -135,6 +135,7 @@ enum Change {
     DailyTemplate(Option<PathBuf>),
     ChooseDailyTemplate,
     SyncDailyFromObsidian,
+    SyncImagesFromObsidian,
 }
 
 /// The preference `which` global shortcut is.
@@ -200,6 +201,8 @@ struct Snapshot {
     daily_folder: Option<(String, bool)>,
     /// The Obsidian vault this folder is keeps its daily notes otherwise.
     obsidian_differs: bool,
+    /// The Obsidian vault this folder is keeps its attachments elsewhere.
+    obsidian_images_differ: bool,
     errors: SettingsErrors,
 }
 
@@ -275,6 +278,10 @@ impl WorkspaceView {
                 .obsidian_daily
                 .as_ref()
                 .is_some_and(|obsidian| *obsidian != workspace.daily),
+            obsidian_images_differ: self
+                .obsidian_images
+                .as_ref()
+                .is_some_and(|obsidian| *obsidian != workspace.attachments),
             errors: self.settings_errors.clone(),
         }
     }
@@ -306,6 +313,10 @@ impl WorkspaceView {
             Change::Refresh => {
                 self.refresh_launch_at_login();
                 self.obsidian_daily = self.read_obsidian_daily();
+                self.obsidian_images = self
+                    .path
+                    .as_deref()
+                    .and_then(crate::send::obsidian::image_policy);
             }
             Change::LaunchAtLogin(enabled) => {
                 if let Some(platform) = &mut self.platform {
@@ -393,6 +404,13 @@ impl WorkspaceView {
                 if let Some(obsidian) = self.obsidian_daily.clone() {
                     self.settings_errors.daily = None;
                     self.notes.library.workspace.daily = obsidian;
+                    self.schedule_save(cx);
+                }
+            }
+            Change::SyncImagesFromObsidian => {
+                if let Some(obsidian) = self.obsidian_images.clone() {
+                    self.settings_errors.images = None;
+                    self.notes.library.workspace.attachments = obsidian;
                     self.schedule_save(cx);
                 }
             }
@@ -1706,6 +1724,16 @@ impl SettingsView {
                 image_lines,
                 p,
             ));
+            if s.obsidian_images_differ {
+                let sync = self.sync_button(
+                    "sync-images-obsidian",
+                    Change::SyncImagesFromObsidian,
+                    s,
+                    p,
+                    cx,
+                );
+                page.push(row(None, vec![sync], p));
+            }
             let image_name = self.select(
                 "image-name",
                 s.i18n.text("settings.name-images"),
@@ -1763,6 +1791,33 @@ impl SettingsView {
             ));
         }
         page
+    }
+
+    /// Take over what the Obsidian vault says, by `change`. Shown only while the
+    /// settings differ from it.
+    fn sync_button(
+        &self,
+        id: &'static str,
+        change: Change,
+        s: &Snapshot,
+        p: Palette,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        line(vec![
+            button(
+                id,
+                s.i18n.text("settings.sync-obsidian"),
+                p,
+                // The button goes once the settings match, and the keyboard would go
+                // with it; it returns to the pages, where the window opened, so Escape
+                // and ⌘W still close it.
+                cx.listener(move |view, _: &ClickEvent, window, cx| {
+                    window.focus(&view.toolbar, cx);
+                    view.link.send(change.clone(), cx);
+                }),
+            )
+            .into_any_element(),
+        ])
     }
 
     /// Where daily notes go, what they are called and what they start as, with the
@@ -1869,21 +1924,7 @@ impl SettingsView {
         if s.obsidian_differs {
             rows.push(row(
                 None,
-                vec![line(vec![
-                    button(
-                        "sync-obsidian",
-                        s.i18n.text("settings.sync-obsidian"),
-                        p,
-                        // The button goes once the settings match, and the keyboard
-                        // would go with it; it returns to the pages, where the window
-                        // opened, so Escape and ⌘W still close it.
-                        cx.listener(|view, _: &ClickEvent, window, cx| {
-                            window.focus(&view.toolbar, cx);
-                            view.link.send(Change::SyncDailyFromObsidian, cx);
-                        }),
-                    )
-                    .into_any_element(),
-                ])],
+                vec![self.sync_button("sync-obsidian", Change::SyncDailyFromObsidian, s, p, cx)],
                 p,
             ));
         }
@@ -2280,7 +2321,7 @@ impl Render for SettingsView {
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
-    use super::{OpenSettings, Page, language_options};
+    use super::{Change, OpenSettings, Page, language_options};
     use crate::locale::{I18n, LanguagePreference, available_languages};
 
     #[::core::prelude::v1::test]
@@ -2430,21 +2471,66 @@ mod tests {
         assert!(open(&mut cx), "and the next one opens it again");
     }
 
+    // The vault's attachment folder is copied into the image setting only when asked,
+    // and its files are left alone. The vault's own root counts as a folder.
+    #[gpui::test]
+    fn images_go_where_the_vault_keeps_attachments(cx: &mut gpui::TestAppContext) {
+        let app_json = |folder: &str| format!(r#"{{"attachmentFolderPath": "{folder}"}}"#);
+        let files = app_json("Files");
+        let h = crate::e2e::harness::open_with(
+            cx,
+            &[
+                (".obsidian/app.json", files.as_str()),
+                ("Work/plan.md", "Plan\n"),
+            ],
+            |_| {},
+        );
+        let app = h.app.clone();
+        for (chosen, relative) in [("Files", "Files"), ("/", "")] {
+            let json = app_json(chosen);
+            std::fs::write(h.notes.join(".obsidian/app.json"), &json).unwrap();
+            h.cx.update(|window, cx| {
+                app.update(cx, |app, cx| {
+                    let before = app.notes.library.workspace.attachments.clone();
+                    app.apply_setting(Change::Refresh, window, cx);
+                    assert_eq!(app.notes.library.workspace.attachments, before);
+                    assert!(app.settings_snapshot().obsidian_images_differ);
+                    app.apply_setting(Change::SyncImagesFromObsidian, window, cx);
+                    assert_eq!(
+                        app.notes.library.workspace.attachments,
+                        crate::storage::AttachmentPolicy::WorkspaceFolder(relative.into())
+                    );
+                    assert!(!app.settings_snapshot().obsidian_images_differ);
+                })
+            });
+            assert_eq!(
+                std::fs::read_to_string(h.notes.join(".obsidian/app.json")).unwrap(),
+                json,
+                "the vault's settings are only read"
+            );
+        }
+    }
+
     /// Every page draws, with each control it can hold: a pop-up button the page
     /// adds must also have a place in the focus order.
     #[gpui::test]
     fn every_page_draws(cx: &mut gpui::TestAppContext) {
         let h = crate::e2e::harness::open_with(
             cx,
-            &[(".obsidian/daily-notes.json", r#"{"folder": "Journal"}"#)],
+            &[
+                (".obsidian/daily-notes.json", r#"{"folder": "Journal"}"#),
+                (".obsidian/app.json", r#"{"attachmentFolderPath": "Files"}"#),
+            ],
             |_| {},
         );
         let app = h.app.clone();
         h.cx.update(|window, cx| {
             app.update(cx, |app, cx| {
-                // The vault keeps its daily notes elsewhere, so the sync button draws.
-                app.obsidian_daily = app.read_obsidian_daily();
-                assert!(app.obsidian_daily.is_some());
+                // The vault keeps its daily notes and its attachments elsewhere, so
+                // both sync buttons draw.
+                app.apply_setting(Change::Refresh, window, cx);
+                let snapshot = app.settings_snapshot();
+                assert!(snapshot.obsidian_differs && snapshot.obsidian_images_differ);
                 app.open_bundled_settings(window, cx);
             })
         });

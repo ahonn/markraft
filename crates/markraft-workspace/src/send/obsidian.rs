@@ -6,6 +6,8 @@
 //! where the vault says they go.
 
 use crate::fs::StoreError;
+#[cfg(any(feature = "unstable-standalone", test))]
+use crate::storage::AttachmentPolicy;
 use markraft_commonmark::SourceSnapshot;
 use markraft_commonmark::schema as md;
 use markraft_core::Fragment;
@@ -106,6 +108,28 @@ pub fn validate_selected_vault(path: &Path) -> Result<(), crate::locale::Message
     }
 }
 
+/// Where a vault keeps its attachments: in one folder of the vault, or in one
+/// beside each note. The path is relative, and empty for that place itself.
+enum Attachments {
+    InVault(PathBuf),
+    BesideNote(PathBuf),
+}
+
+/// The image setting that keeps images where the vault at `root` keeps its
+/// attachments. `None` when `root` is not a vault, when the vault never chose a
+/// place, and when the setting cannot say it: beside a note, images only go in
+/// `assets`.
+#[cfg(any(feature = "unstable-standalone", test))]
+pub fn image_policy(root: &Path) -> Option<AttachmentPolicy> {
+    match VaultSettings::read(root).attachments()? {
+        Attachments::InVault(folder) => Some(AttachmentPolicy::WorkspaceFolder(folder)),
+        Attachments::BesideNote(folder) if folder == Path::new("assets") => {
+            Some(AttachmentPolicy::Default)
+        }
+        Attachments::BesideNote(_) => None,
+    }
+}
+
 /// The settings of a vault that decide where a new note and its attachments go.
 #[derive(Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -135,15 +159,25 @@ impl VaultSettings {
         }
     }
 
-    /// Where attachments go: the vault's root by default, a folder beside the
-    /// note for a path starting `./`, and otherwise that folder of the vault.
+    /// The place the vault chose for attachments, if it chose one: beside the note
+    /// for a path starting `./`, and otherwise that folder of the vault.
+    fn attachments(&self) -> Option<Attachments> {
+        let path = self.attachment_folder_path.as_deref()?.trim();
+        let relative = |path| inside(Path::new(""), path);
+        Some(if path == "." || path.starts_with("./") {
+            Attachments::BesideNote(relative(path.trim_start_matches('.')))
+        } else {
+            Attachments::InVault(relative(path))
+        })
+    }
+
+    /// Where a note in `note_folder` has its attachments: the vault's root when the
+    /// vault never chose.
     fn attachment_folder(&self, vault: &Path, note_folder: &Path) -> PathBuf {
-        match self.attachment_folder_path.as_deref().map(str::trim) {
-            None | Some("") | Some("/") => vault.to_owned(),
-            Some(beside) if beside == "." || beside.starts_with("./") => {
-                inside(note_folder, beside.trim_start_matches('.'))
-            }
-            Some(folder) => inside(vault, folder),
+        match self.attachments() {
+            None => vault.to_owned(),
+            Some(Attachments::InVault(folder)) => vault.join(folder),
+            Some(Attachments::BesideNote(folder)) => note_folder.join(folder),
         }
     }
 }
@@ -693,6 +727,33 @@ mod tests {
             shared.attachment_folder(vault, Path::new("/v")),
             Path::new("/v/Files/escape")
         );
+    }
+
+    #[test]
+    fn a_vaults_attachment_folder_becomes_the_image_setting() {
+        let vault = tempfile::tempdir().unwrap();
+        assert_eq!(image_policy(vault.path()), None, "not a vault");
+        std::fs::create_dir(vault.path().join(".obsidian")).unwrap();
+        assert_eq!(image_policy(vault.path()), None, "nothing chosen");
+        let folder = |path: &str| Some(AttachmentPolicy::WorkspaceFolder(path.into()));
+        for (json, expected) in [
+            ("{}", None),
+            ("{not json", None),
+            (r#"{"attachmentFolderPath":"/"}"#, folder("")),
+            (
+                r#"{"attachmentFolderPath":"/Files/Images/"}"#,
+                folder("Files/Images"),
+            ),
+            (
+                r#"{"attachmentFolderPath":"./assets"}"#,
+                Some(AttachmentPolicy::Default),
+            ),
+            (r#"{"attachmentFolderPath":"./"}"#, None),
+            (r#"{"attachmentFolderPath":"./attachments"}"#, None),
+        ] {
+            std::fs::write(vault.path().join(".obsidian/app.json"), json).unwrap();
+            assert_eq!(image_policy(vault.path()), expected, "{json}");
+        }
     }
 
     #[test]
