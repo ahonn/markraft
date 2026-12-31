@@ -347,6 +347,11 @@ impl Chord {
         spelled + if folded { &upper } else { &self.key }
     }
 
+    /// Whether ⇧ is held, on its own or folded into the symbol it gives.
+    pub fn is_shifted(&self) -> bool {
+        self.parts().2
+    }
+
     /// Whether the key is left to typing, to moving the caret, or to the control that
     /// has the keyboard: one with neither ⌃, ⌥ nor ⌘. A function key is free, and so is
     /// ⇧ with a key that types nothing.

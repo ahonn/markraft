@@ -86,7 +86,7 @@ pub(super) fn record(keystroke: &Keystroke) -> Recorded {
     for (on, name) in [
         (held.control, "Ctrl"),
         (held.alt, "Alt"),
-        (held.shift, "Shift"),
+        (chord.is_shifted(), "Shift"),
         (held.platform, "Cmd"),
     ] {
         if on {
@@ -306,6 +306,24 @@ mod tests {
                 key_char: None,
             });
             assert_eq!(Chord::parse_global(&shortcut), Some(pressed), "{shortcut}");
+        }
+    }
+
+    // GPUI folds ⇧ into a digit or a symbol: ⌃⇧1 arrives as ⌃ and `!`.
+    #[::core::prelude::v1::test]
+    fn a_shifted_digit_or_symbol_keeps_its_shift() {
+        for (key, modifiers, shortcut) in [
+            ("!", with(true, false, false, false), "Ctrl+Shift+1"),
+            ("?", with(false, true, false, false), "Alt+Shift+Slash"),
+            (
+                "{",
+                with(false, false, false, true),
+                "Shift+Cmd+BracketLeft",
+            ),
+            ("1", with(true, false, false, false), "Ctrl+1"),
+            ("/", with(false, true, false, false), "Alt+Slash"),
+        ] {
+            assert_eq!(press(key, modifiers), Recorded::Bound(shortcut.into()));
         }
     }
 
