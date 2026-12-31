@@ -39,8 +39,15 @@ pub mod updater {
 use gpui::{Context, Window};
 use std::path::PathBuf;
 
-/// Make the keymap the one `preferences` ask for, once every binding is registered.
+/// Make the keymap the one `preferences` ask for, once every binding is registered, and
+/// show shortcuts as the keyboard layout prints them. Called once, at launch.
 pub fn apply_shortcuts(preferences: &settings::Preferences, cx: &mut gpui::App) {
+    crate::shortcuts::follow_keyboard_layout(cx.keyboard_layout().id());
+    cx.on_keyboard_layout_change(|cx| {
+        crate::shortcuts::follow_keyboard_layout(cx.keyboard_layout().id());
+        cx.refresh_windows();
+    })
+    .detach();
     crate::shortcuts::apply(&preferences.shortcuts, cx);
 }
 

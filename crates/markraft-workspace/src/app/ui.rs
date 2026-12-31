@@ -911,6 +911,7 @@ impl WorkspaceView {
         let keys = crate::shortcuts::label(&self.preferences.shortcuts, "copy-markdown");
         if keys.is_empty() {
             text.replace(&format!(" ({DEFAULT})"), "")
+                .replace(&format!("({DEFAULT})"), "")
                 .replace(&format!("（{DEFAULT}）"), "")
         } else {
             text.replace(DEFAULT, &keys)

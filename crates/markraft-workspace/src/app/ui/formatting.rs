@@ -570,7 +570,7 @@ impl WorkspaceView {
                 id: "state-unsaved",
                 icon: Icon::Alert,
                 label: self.i18n.text("surfaces.file.not-saved"),
-                detail: error.render(&self.i18n),
+                detail: self.error_text(error),
                 urgent: true,
                 actions: vec![
                     (self.i18n.text("surfaces.file.retry"), Intent::Retry),

@@ -13,7 +13,10 @@ use gpui::{Action, App, AsKeystroke, KeyBinding, KeyBindingContextPredicate, Key
 use std::{
     collections::{BTreeMap, HashMap},
     rc::Rc,
-    sync::LazyLock,
+    sync::{
+        LazyLock,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 /// The commands whose shortcuts the user changed: command ID to its chords, as GPUI
@@ -187,6 +190,34 @@ fn printed(key: &str) -> Option<&'static str> {
     })
 }
 
+/// Whether the keyboard prints symbols where the US layout does, so ⇧⌘7 may stand for
+/// the `cmd-&` that GPUI reports.
+static US_SYMBOLS: AtomicBool = AtomicBool::new(true);
+
+/// Take the layout that labels are written for, by the ID the system gives it.
+pub fn follow_keyboard_layout(id: &str) {
+    US_SYMBOLS.store(has_us_symbols(id), Ordering::Relaxed);
+}
+
+/// Only layouts known to match count: on any other, a symbol is shown as it is typed,
+/// which is right on all of them.
+fn has_us_symbols(id: &str) -> bool {
+    matches!(
+        id.strip_prefix("com.apple.keylayout.").unwrap_or(id),
+        "US" | "ABC" | "USExtended" | "USInternational-PC" | "Australian" | "Canadian"
+            // Windows names a layout by its number.
+            | "00000409"
+    )
+}
+
+/// A key in lower case, and whether that took the ⇧ out of it. GPUI folds ⇧ into every
+/// key but the letters a to z: it reports ⇧⌘Ö as `cmd-Ö`.
+fn unshifted(key: &str) -> (String, bool) {
+    let lower = key.to_lowercase();
+    let shifted = key.chars().count() == 1 && lower != key;
+    (lower, shifted)
+}
+
 impl PartialEq for Chord {
     fn eq(&self, other: &Self) -> bool {
         self.parts() == other.parts()
@@ -209,12 +240,13 @@ impl Chord {
 
     pub fn of(keystroke: &Keystroke) -> Self {
         let held = &keystroke.modifiers;
+        let (key, shifted) = unshifted(&keystroke.key);
         Self {
             control: held.control,
             alt: held.alt,
-            shift: held.shift,
+            shift: held.shift || shifted,
             platform: held.platform,
-            key: keystroke.key.to_lowercase(),
+            key,
         }
     }
 
@@ -242,7 +274,9 @@ impl Chord {
         let one_symbol = rest.chars().count() == 1;
         let named = rest.len() > 1 && rest.chars().all(|c| c.is_ascii_alphanumeric());
         (one_symbol && !rest.contains(char::is_whitespace) || named).then(|| {
-            chord.key = rest.to_lowercase();
+            let (key, shifted) = unshifted(rest);
+            chord.key = key;
+            chord.shift |= shifted;
             chord
         })
     }
@@ -295,18 +329,22 @@ impl Chord {
 
     /// The chord as GPUI parses it and the settings file holds it.
     pub fn spelled(&self) -> String {
+        // The form GPUI reports, and so matches: see [`unshifted`].
+        let upper = self.key.to_uppercase();
+        let folded =
+            self.shift && !self.key.is_ascii() && upper != self.key && upper.chars().count() == 1;
         let mut spelled = String::new();
         for (held, name) in [
             (self.control, "ctrl-"),
             (self.alt, "alt-"),
-            (self.shift, "shift-"),
+            (self.shift && !folded, "shift-"),
             (self.platform, "cmd-"),
         ] {
             if held {
                 spelled.push_str(name);
             }
         }
-        spelled + &self.key
+        spelled + if folded { &upper } else { &self.key }
     }
 
     /// Whether the key is left to typing, to moving the caret, or to the control that
@@ -330,7 +368,14 @@ impl Chord {
 
     /// The keys as they are read: `⇧⌘7`, or `Ctrl+Shift+7` on Windows.
     pub fn label(&self) -> String {
-        let (control, alt, shift, platform, key) = self.parts();
+        self.label_on(US_SYMBOLS.load(Ordering::Relaxed))
+    }
+
+    fn label_on(&self, us_symbols: bool) -> String {
+        let (control, alt, mut shift, platform, mut key) = self.parts();
+        if !us_symbols {
+            (shift, key) = (self.shift, &self.key);
+        }
         let windows = cfg!(windows);
         let mut keys = Vec::new();
         for (held, mac, other) in [
@@ -845,6 +890,44 @@ mod tests {
         assert_eq!(Chord::parse_global(""), None);
         for unusable in ["", "cmd-", "g g", "cmd-k cmd-b", "nonsense-k"] {
             assert_eq!(Chord::parse(unusable), None, "{unusable}");
+        }
+    }
+
+    // GPUI reports ⇧⌘Ö as `cmd-Ö`, and matches only that spelling.
+    #[test]
+    fn a_shifted_letter_outside_ascii_keeps_its_shift() {
+        let shifted = Chord::of(&Keystroke::parse("cmd-Ö").unwrap());
+        assert_ne!(shifted, chord("cmd-ö"));
+        assert_eq!(shifted, chord("cmd-shift-ö"));
+        assert_eq!(shifted.spelled(), "cmd-Ö");
+        assert_eq!(chord(&shifted.spelled()), shifted);
+        assert_eq!(chord("cmd-ö").spelled(), "cmd-ö");
+        assert_eq!(chord("cmd-K"), chord("cmd-shift-k"));
+        assert_eq!(chord("cmd-K").spelled(), "shift-cmd-k");
+        #[cfg(not(windows))]
+        assert_eq!(shifted.label(), "⇧⌘Ö");
+    }
+
+    #[test]
+    fn a_symbol_is_shown_as_typed_where_the_layout_moves_it() {
+        for (id, us) in [
+            ("com.apple.keylayout.US", true),
+            ("com.apple.keylayout.ABC", true),
+            ("com.apple.keylayout.ABC-AZERTY", false),
+            ("com.apple.keylayout.French", false),
+            ("00000409", true),
+            ("0000040C", false),
+        ] {
+            assert_eq!(has_us_symbols(id), us, "{id}");
+        }
+        #[cfg(not(windows))]
+        for (key, us, other) in [
+            ("cmd-:", "⇧⌘;", "⌘:"),
+            ("cmd-&", "⇧⌘7", "⌘&"),
+            ("cmd-shift-k", "⇧⌘K", "⇧⌘K"),
+        ] {
+            assert_eq!(chord(key).label_on(true), us);
+            assert_eq!(chord(key).label_on(false), other);
         }
     }
 
