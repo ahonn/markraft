@@ -175,12 +175,16 @@ impl Entry {
     }
 
     /// The edit that takes the entry out of `now`, when it is still as it was started.
-    /// The rest of the note may have changed meanwhile.
+    /// The rest of the note may have changed meanwhile. One that looks the same but was
+    /// there before is the user's, so nothing goes once the note holds no more of them
+    /// than it did: the entry was written in, or undone.
     pub fn removal(&self, now: &Node) -> Option<TransactionSpec> {
         let without = if *now == self.after {
             self.before.clone()
-        } else {
+        } else if count(now, &self.piece) > count(&self.before, &self.piece) {
             remove(now, &self.piece)?
+        } else {
+            return None;
         };
         Some(edit(now, &without))
     }
@@ -189,7 +193,12 @@ impl Entry {
 /// Start `entry`, as [`InboxSettings::entry_at`] wrote it, where `settings` puts it.
 pub fn insert(document: &Node, settings: &InboxSettings, entry: &str) -> Option<Entry> {
     let schema = doc::schema();
-    let parsed = markraft_commonmark::from_markdown(schema, &format!("{entry}{CARET}")).ok()?;
+    let mut parsed = markraft_commonmark::from_markdown(schema, &format!("{entry}{CARET}")).ok()?;
+    // An entry that opens a code block takes the mark for its language, where it would
+    // stay in the note.
+    if !holds_caret(&parsed) {
+        parsed = markraft_commonmark::from_markdown(schema, entry).ok()?;
+    }
     let added: Vec<Node> = parsed.children().cloned().collect();
     let mut blocks: Vec<Node> = if doc::is_blank(document) {
         Vec::new()
@@ -318,6 +327,39 @@ pub fn insert(document: &Node, settings: &InboxSettings, entry: &str) -> Option<
     })
 }
 
+/// How many times `document` holds `piece`.
+fn count(document: &Node, piece: &Piece) -> usize {
+    match piece {
+        Piece::Block(block) => document.children().filter(|held| *held == block).count(),
+        Piece::Item(item) => document
+            .children()
+            .filter(|block| is_list(block))
+            .flat_map(Node::children)
+            .filter(|held| *held == item)
+            .count(),
+        Piece::Line(line) => document
+            .children()
+            .filter(|block| without_line(block, line).is_some())
+            .count(),
+    }
+}
+
+/// What a paragraph holds besides `line` at its end or its start.
+fn without_line<'a>(block: &'a Node, line: &[Node]) -> Option<&'a [Node]> {
+    if !is_paragraph(block) {
+        return None;
+    }
+    let is_break = |node: &Node| name(node) == md::LINE_BREAK;
+    let content = block.content().as_slice();
+    if let Some((last, rest)) = content.strip_suffix(line).and_then(<[Node]>::split_last)
+        && is_break(last)
+    {
+        return Some(rest);
+    }
+    let (next, rest) = content.strip_prefix(line)?.split_first()?;
+    is_break(next).then_some(rest)
+}
+
 /// `document` without `piece`, or `None` where it is no longer as it was added.
 fn remove(document: &Node, piece: &Piece) -> Option<Node> {
     let mut blocks: Vec<Node> = document.children().cloned().collect();
@@ -342,30 +384,10 @@ fn remove(document: &Node, piece: &Piece) -> Option<Node> {
             }
         }
         Piece::Line(line) => {
-            let is_break =
-                |node: &Node| doc::schema().node_type(node.type_id()).name() == md::LINE_BREAK;
-            let (index, kept) = blocks.iter().enumerate().rev().find_map(|(index, block)| {
-                if !is_paragraph(block) {
-                    return None;
-                }
-                let content = block.content().as_slice();
-                let kept = if let Some((last, rest)) = content
-                    .strip_suffix(line.as_slice())
-                    .and_then(<[Node]>::split_last)
-                    && is_break(last)
-                {
-                    rest
-                } else if let Some((next, rest)) = content
-                    .strip_prefix(line.as_slice())
-                    .and_then(<[Node]>::split_first)
-                    && is_break(next)
-                {
-                    rest
-                } else {
-                    return None;
-                };
-                Some((index, kept.to_vec()))
-            })?;
+            let (index, kept) =
+                blocks.iter().enumerate().rev().find_map(|(index, block)| {
+                    Some((index, without_line(block, line)?.to_vec()))
+                })?;
             blocks[index] = blocks[index].copy(Fragment::from_nodes(kept));
         }
     }
@@ -412,6 +434,10 @@ fn edit(before: &Node, after: &Node) -> TransactionSpec {
             markraft_core::protocol::isolate_history()
                 .of(markraft_core::protocol::IsolateHistory::Both),
         )
+}
+
+fn holds_caret(node: &Node) -> bool {
+    node.text().is_some_and(|text| text.contains(CARET)) || node.children().any(holds_caret)
 }
 
 fn without_caret(node: &Node) -> Option<Node> {
@@ -613,6 +639,24 @@ mod tests {
                 .removal(&from_markdown("- [ ] one\n- 2026-09-24 10:21 milk"))
                 .is_none()
         );
+    }
+
+    #[test]
+    fn an_empty_entry_that_was_there_before_stays() {
+        let settings = settings("- [ ] ");
+        let before = from_markdown("- [ ] \n- [ ] one");
+        let entry = insert(&before, &settings, "- [ ] ").unwrap();
+        assert!(entry.removal(&before).is_none(), "it was undone");
+        let written = from_markdown("- [ ] \n- [ ] one\n- [ ] milk");
+        assert!(entry.removal(&written).is_none(), "it was written in");
+        let elsewhere = from_markdown("- [ ] \n- [x] one\n- [ ] ");
+        assert!(entry.removal(&elsewhere).is_some());
+    }
+
+    #[test]
+    fn an_entry_that_opens_a_code_block_leaves_no_mark() {
+        let entry = insert(&from_markdown("one"), &settings("```"), "```").unwrap();
+        assert_eq!(to_markdown(entry.document()), "one\n\n```\n```");
     }
 
     #[test]

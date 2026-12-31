@@ -911,6 +911,7 @@ impl SettingsView {
         }
         let i18n = i18n.clone();
         self.locale = i18n.locale().to_owned();
+        self.inbox.set_locale(&i18n, cx);
         self.daily_format.update(cx, |editor, cx| {
             editor.set_messages(i18n.editor_messages(), cx);
             editor.set_aria_label(i18n.text("settings.daily-format"), cx);
