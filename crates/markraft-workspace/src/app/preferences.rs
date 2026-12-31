@@ -226,7 +226,7 @@ impl WorkspaceView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.settings_errors.shortcuts = Default::default();
+        let earlier = std::mem::take(&mut self.settings_errors.shortcuts);
         let before = self.preferences.clone();
         assignment.release_others(&mut self.preferences);
         self.apply_preferences(&before, window, cx);
@@ -234,16 +234,37 @@ impl WorkspaceView {
         assignment.apply(&mut self.preferences);
         self.apply_preferences(&released, window, cx);
         if self.settings_errors.shortcuts.iter().any(Option::is_some) {
-            let refused = std::mem::replace(&mut self.preferences, before);
+            let refused = std::mem::replace(&mut self.preferences, before.clone());
             self.apply_preferences(&refused, window, cx);
         }
+        self.keep_shortcut_errors(earlier, &before);
         self.schedule_save(cx);
         cx.notify();
     }
 
-    /// Every shortcut as a new copy of the app has it.
+    /// Put back the errors a change did not deal with, those of the global shortcuts it
+    /// left as they were. One lost to another app while a recorder listened is only
+    /// known from here, and the chord just recorded must not wipe it.
+    fn keep_shortcut_errors(
+        &mut self,
+        earlier: [Option<crate::locale::Message>; 3],
+        before: &Preferences,
+    ) {
+        for (which, error) in Shortcut::ALL.into_iter().zip(earlier) {
+            let now = &mut self.settings_errors.shortcuts[which as usize];
+            if now.is_none()
+                && crate::shortcuts::global(before, which)
+                    == crate::shortcuts::global(&self.preferences, which)
+            {
+                *now = error;
+            }
+        }
+    }
+
+    /// Every shortcut as a new copy of the app has it. A global one whose default the
+    /// system refuses stays as it was.
     pub(crate) fn restore_shortcuts(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.settings_errors.shortcuts = Default::default();
+        let earlier = std::mem::take(&mut self.settings_errors.shortcuts);
         let defaults = Preferences::default();
         let before = self.preferences.clone();
         self.preferences.shortcuts.clear();
@@ -262,6 +283,24 @@ impl WorkspaceView {
                 crate::shortcuts::global(&defaults, which).to_owned();
         }
         self.apply_preferences(&released, window, cx);
+        let errors = self.settings_errors.shortcuts.clone();
+        if errors.iter().any(Option::is_some) {
+            let refused = self.preferences.clone();
+            for which in Shortcut::ALL {
+                if errors[which as usize].is_some() {
+                    let kept = crate::shortcuts::global(&before, which).to_owned();
+                    let kept = Assignment::Global(which, kept);
+                    kept.release_others(&mut self.preferences);
+                    kept.apply(&mut self.preferences);
+                }
+            }
+            self.apply_preferences(&refused, window, cx);
+            // Taking the old one back clears the refusal, which is still the news.
+            for (now, error) in self.settings_errors.shortcuts.iter_mut().zip(errors) {
+                *now = error.or(now.take());
+            }
+        }
+        self.keep_shortcut_errors(earlier, &before);
         self.schedule_save(cx);
         cx.notify();
     }
@@ -306,5 +345,127 @@ impl WorkspaceView {
             .values()
             .map(|session| session.editor().clone())
             .collect()
+    }
+}
+
+#[cfg(test)]
+#[cfg_attr(coverage_nightly, coverage(off))]
+mod tests {
+    use super::*;
+    use crate::locale::{I18n, LanguagePreference, Message};
+    use crate::platform::{PlatformEvent, PlatformServices};
+    use crate::shortcuts::Chord;
+
+    /// A system where another app has `Alt+N`.
+    struct Taken;
+    impl PlatformServices for Taken {
+        fn set_shortcut(&mut self, _: Shortcut, keys: &str) -> Result<(), Message> {
+            match keys {
+                "Alt+N" => Err(Message::new("error.shortcut-unavailable")),
+                _ => Ok(()),
+            }
+        }
+        fn set_locale(&mut self, _: &I18n) {}
+        fn configure_window(&mut self, _: &mut Window) -> Result<(), Message> {
+            Ok(())
+        }
+        fn suspend_shortcuts(&mut self) {}
+        fn resume_shortcuts(&mut self) -> Result<(), Message> {
+            Ok(())
+        }
+        fn app_is_active(&self) -> bool {
+            true
+        }
+        fn set_always_on_top(&self, _: &Window, _: bool) -> Result<(), Message> {
+            Ok(())
+        }
+        fn set_all_spaces(&self, _: &Window, _: bool) -> Result<(), Message> {
+            Ok(())
+        }
+        fn set_menu_bar_icon(&self, _: bool) -> Result<(), Message> {
+            Ok(())
+        }
+        fn set_hidden_from_capture(&self, _: &Window, _: bool) -> Result<(), Message> {
+            Ok(())
+        }
+        fn launch_at_login_enabled(&self) -> bool {
+            false
+        }
+        fn set_launch_at_login(&mut self, _: bool) -> Result<(), Message> {
+            Ok(())
+        }
+        fn pointer_inside(&self, _: &Window) -> bool {
+            true
+        }
+        fn poll_events(&self) -> Vec<PlatformEvent> {
+            Vec::new()
+        }
+        fn show(&mut self, _: &mut Window, _: bool) -> Result<(), Message> {
+            Ok(())
+        }
+        fn hide(&mut self, _: &mut Window) -> Result<(), Message> {
+            Ok(())
+        }
+        fn is_visible(&self, _: &Window) -> bool {
+            true
+        }
+        fn return_to_previous_app(&self) {}
+        fn remember_frontmost_app(&mut self) {}
+    }
+
+    #[gpui::test]
+    fn restoring_keeps_a_global_shortcut_whose_default_is_refused(cx: &mut gpui::TestAppContext) {
+        let h = crate::e2e::harness::open(cx, |preferences| {
+            preferences.hotkey = "Ctrl+Alt+M".into();
+            preferences.daily_note_hotkey = "Ctrl+Alt+D".into();
+        });
+        let app = h.app.clone();
+        h.cx.update(|window, cx| {
+            app.update(cx, |app, cx| {
+                app.platform = Some(Box::new(Taken));
+                app.restore_shortcuts(window, cx);
+                assert_eq!(app.preferences.hotkey, "Ctrl+Alt+M");
+                assert!(app.settings_errors.shortcuts[Shortcut::Toggle as usize].is_some());
+                assert_eq!(app.preferences.daily_note_hotkey, "");
+            })
+        });
+    }
+
+    #[gpui::test]
+    fn an_error_stays_until_its_own_shortcut_changes(cx: &mut gpui::TestAppContext) {
+        let h = crate::e2e::harness::open(cx, |_| {});
+        let app = h.app.clone();
+        h.cx.update(|window, cx| {
+            app.update(cx, |app, cx| {
+                app.platform = Some(Box::new(Taken));
+                let toggle = Shortcut::Toggle as usize;
+                app.settings_errors.shortcuts[toggle] = Some(Message::new("error.shortcut-taken"));
+                let bold = Assignment::Command("bold", Chord::parse("f5").into_iter().collect());
+                app.assign_shortcut(bold, window, cx);
+                assert!(app.settings_errors.shortcuts[toggle].is_some());
+                assert!(app.preferences.shortcuts.contains_key("bold"));
+                let other = Assignment::Global(Shortcut::Toggle, "Ctrl+Alt+M".into());
+                app.assign_shortcut(other, window, cx);
+                assert!(app.settings_errors.shortcuts[toggle].is_none());
+            })
+        });
+    }
+
+    #[gpui::test]
+    fn an_error_names_no_shortcut_once_copying_has_none(cx: &mut gpui::TestAppContext) {
+        let h = crate::e2e::harness::open(cx, |_| {});
+        let app = h.app.clone();
+        h.cx.update(|window, cx| {
+            app.update(cx, |app, cx| {
+                let none = Assignment::Command("copy-markdown", Vec::new());
+                app.assign_shortcut(none, window, cx);
+                for language in crate::locale::available_languages() {
+                    let language = LanguagePreference::Locale(language.id.clone());
+                    app.test_set_locale(I18n::for_preference(&language), cx);
+                    let text = app.error_text(&Message::new("error.saving-stopped"));
+                    assert!(!text.contains(['⌘', '(', '（']), "{language:?}: {text}");
+                }
+            })
+        });
     }
 }

@@ -711,6 +711,8 @@ pub(in crate::app) struct SettingsView {
     daily_format_seen: String,
     /// Whether the field was last styled dark.
     daily_format_dark: bool,
+    /// The language the text fields were last given.
+    locale: String,
     /// The shortcut whose field is listening.
     recording: Option<Field>,
     /// Why the chord just pressed cannot be the shortcut. Said under the field,
@@ -767,6 +769,7 @@ impl SettingsView {
             editor.set_aria_label(i18n.text("shortcuts.search"), cx);
             editor
         });
+        let locale = i18n.locale().to_owned();
         let own = window.window_handle();
         let this = cx.entity().downgrade();
         let subscriptions = vec![
@@ -776,6 +779,7 @@ impl SettingsView {
                 }
             }),
             cx.observe(&app, |view, app, cx| {
+                view.follow_locale(&app, cx);
                 view.follow_daily_format(&app, cx);
                 cx.notify();
             }),
@@ -847,6 +851,7 @@ impl SettingsView {
             daily_format_problem: None,
             daily_format_seen: format,
             daily_format_dark: dark,
+            locale,
             recording: None,
             refusal: None,
             moving: false,
@@ -861,6 +866,25 @@ impl SettingsView {
                 .map(SettingsDisplay::from_display),
             _subscriptions: subscriptions,
         }
+    }
+
+    /// Put the text fields, which hold their own words, in the language of the rest.
+    fn follow_locale(&mut self, app: &Entity<WorkspaceView>, cx: &mut Context<Self>) {
+        let i18n = &app.read(cx).i18n;
+        if i18n.locale() == self.locale {
+            return;
+        }
+        let i18n = i18n.clone();
+        self.locale = i18n.locale().to_owned();
+        self.daily_format.update(cx, |editor, cx| {
+            editor.set_messages(i18n.editor_messages(), cx);
+            editor.set_aria_label(i18n.text("settings.daily-format"), cx);
+        });
+        self.shortcut_query.update(cx, |editor, cx| {
+            editor.set_messages(i18n.editor_messages(), cx);
+            editor.set_placeholder(i18n.text("shortcuts.search"), cx);
+            editor.set_aria_label(i18n.text("shortcuts.search"), cx);
+        });
     }
 
     /// Take a daily note format the folder's settings changed to elsewhere, and the
@@ -2387,6 +2411,23 @@ mod tests {
         cx.simulate_click(button.center(), Default::default());
         cx.run_until_parked();
         assert!(open(&mut cx), "and the next one opens it again");
+    }
+
+    #[gpui::test]
+    fn the_text_fields_follow_a_changed_language(cx: &mut gpui::TestAppContext) {
+        let h = crate::e2e::harness::open(cx, |_| {});
+        let app = h.app.clone();
+        h.cx.update(|window, cx| app.update(cx, |app, cx| app.open_bundled_settings(window, cx)));
+        h.cx.run_until_parked();
+        let settings =
+            h.cx.update(|_, cx| cx.try_global::<OpenSettings>().map(|open| open.0))
+                .expect("the Settings window");
+        let japanese = I18n::for_preference(&LanguagePreference::Locale("ja".into()));
+        app.update(h.cx, |app, cx| app.test_set_locale(japanese, cx));
+        h.cx.run_until_parked();
+        settings
+            .update(&mut *h.cx, |view, _, _| assert_eq!(view.locale, "ja"))
+            .unwrap();
     }
 
     // The vault's attachment folder is copied into the image setting only when asked,
