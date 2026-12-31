@@ -574,6 +574,9 @@ impl WorkspaceView {
         app.refresh_slash_commands();
         app.ensure_session(window, cx);
         app.watch_persistence(window, cx);
+        if app.is_translucent() {
+            app.apply_translucency(window, cx);
+        }
         if !app.embedded {
             if app.notes.persistence.is_some() {
                 app.focus_editor(window, cx);
@@ -1869,6 +1872,37 @@ impl WorkspaceView {
         self.feedback.inform(text);
         cx.notify();
     }
+    /// Whether what is behind the window shows through the note. A host's window
+    /// is the host's to draw.
+    fn is_translucent(&self) -> bool {
+        cfg!(target_os = "macos") && !self.embedded && self.preferences.translucent
+    }
+    fn apply_translucency(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let translucent = self.is_translucent();
+        window.set_background_appearance(if translucent {
+            gpui::WindowBackgroundAppearance::Blurred
+        } else {
+            gpui::WindowBackgroundAppearance::Opaque
+        });
+        // The material is light or dark with the window, which knows only the
+        // system's appearance unless it is told the one chosen in Settings.
+        let dark = self.preferences.editor.dark_mode.filter(|_| translucent);
+        let handle = window.window_handle();
+        // From a task rather than inside an update: AppKit reports the change on the
+        // spot, and GPUI only hears of it while the app is free.
+        cx.spawn(async move |_, cx| {
+            let native = handle
+                .update(cx, |_, window, _| crate::platform::NativeWindow::of(window))
+                .ok()
+                .flatten();
+            if let Some(native) = native {
+                native.set_appearance(dark);
+            }
+        })
+        .detach();
+        self.restyle_editors(cx);
+        cx.notify();
+    }
     fn apply_theme(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let dark = self.preferences.editor.dark_mode.unwrap_or(matches!(
             window.appearance(),
@@ -2040,6 +2074,10 @@ impl WorkspaceView {
             .line_width
             .ems()
             .map(|ems| px((ems * preferences.editor.text_size).round()));
+        if self.is_translucent() {
+            // The window draws the ground once, behind the editor.
+            style.background = style.background.opacity(0.);
+        }
         if self.find_open {
             // The bar floats under the toolbar, so the first line starts clear
             // of it the way it starts clear of the toolbar.

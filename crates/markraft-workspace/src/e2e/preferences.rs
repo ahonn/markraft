@@ -2,7 +2,7 @@
 //! each reaches every open note, not only the one on screen, applies from the next
 //! edit on, and is what the next launch reads.
 
-use super::harness::{open, open_with};
+use super::harness::{Harness, open, open_with};
 use crate::settings::Pref;
 use crate::storage::*;
 use gpui::TestAppContext;
@@ -403,4 +403,51 @@ fn the_pin_shortcut_pins_and_unpins_the_note(cx: &mut TestAppContext) {
     h.keys("ctrl-alt-j");
     assert!(h.active_note().pinned);
     assert_eq!(h.markdown(), "word");
+}
+
+// The window draws a translucent ground once; the editor over it must add none.
+#[cfg(target_os = "macos")]
+#[gpui::test]
+fn a_translucent_window_leaves_the_ground_to_the_window(cx: &mut TestAppContext) {
+    let long = "A paragraph.\n\n".repeat(80);
+    let mut h = open_with(cx, &[("long.md", &long)], |p| p.auto_height = false);
+    let ground = |h: &mut Harness| {
+        h.app.read_with(h.cx, |view, cx| {
+            view.active_editor().read(cx).style().background.a
+        })
+    };
+    assert_eq!(ground(&mut h), 1.);
+    h.set_preference(Pref::Translucent(true));
+    assert_eq!(ground(&mut h), 0.);
+    // Restyling for another reason keeps it so.
+    h.set_preference(Pref::TextSize(18.));
+    assert_eq!(ground(&mut h), 0.);
+    h.set_preference(Pref::Translucent(false));
+    assert_eq!(ground(&mut h), 1.);
+}
+
+// The fades over a translucent ground are drawn only where text runs under them.
+#[gpui::test]
+fn the_editor_says_where_text_is_scrolled_out(cx: &mut TestAppContext) {
+    let long = "A paragraph.\n\n".repeat(80);
+    let mut h = open_with(cx, &[("long.md", &long)], |p| p.auto_height = false);
+    let scrolled = |h: &Harness| {
+        h.app.read_with(h.cx, |view, cx| {
+            view.active_editor().read(cx).scrolled_out()
+        })
+    };
+    let center = h.cx.debug_bounds("note").unwrap().center();
+    let wheel = |h: &mut Harness, y: f32| {
+        h.cx.simulate_event(gpui::ScrollEvent {
+            position: center,
+            delta: gpui::ScrollDelta::Pixels(gpui::point(gpui::px(0.), gpui::px(y))),
+            ..Default::default()
+        });
+        h.cx.run_until_parked();
+    };
+    assert_eq!(scrolled(&h), (false, true));
+    wheel(&mut h, -100.);
+    assert_eq!(scrolled(&h), (true, true));
+    wheel(&mut h, -100_000.);
+    assert_eq!(scrolled(&h), (true, false));
 }

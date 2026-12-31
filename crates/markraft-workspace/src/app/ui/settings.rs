@@ -1361,7 +1361,21 @@ impl SettingsView {
             group_gap(),
             row(
                 Some(s.i18n.text("settings.appearance")),
-                vec![line(vec![theme.into_any_element()])],
+                std::iter::once(line(vec![theme.into_any_element()]))
+                    .chain(cfg!(target_os = "macos").then(|| {
+                        div()
+                            .pt_1()
+                            .child(checkbox(
+                                "translucent",
+                                s.i18n.text("settings.translucent"),
+                                s.preferences.translucent,
+                                false,
+                                p,
+                                self.sender(|value| Change::Pref(Pref::Translucent(value))),
+                            ))
+                            .into_any_element()
+                    }))
+                    .collect(),
                 p,
             ),
         ]

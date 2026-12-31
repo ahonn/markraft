@@ -145,6 +145,9 @@ impl NativeWindow {
         }
     }
 
+    /// Only the window's native material follows this, which macOS alone draws.
+    pub fn set_appearance(&self, _dark: Option<bool>) {}
+
     /// Give the window a content height of `height`, keeping its top edge.
     pub fn fit_height(&self, height: f32, _animate: bool) {
         #[cfg(windows)]

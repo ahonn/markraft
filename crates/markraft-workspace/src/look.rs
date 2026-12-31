@@ -205,6 +205,10 @@ impl Chrome {
     }
 }
 
+/// How much of the note's own colour lies over the material of a translucent
+/// window. Enough that the text keeps its contrast whatever is behind the window.
+pub(crate) const TRANSLUCENT_TINT: f32 = 0.7;
+
 /// The sizes the two layouts differ in.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Frame {

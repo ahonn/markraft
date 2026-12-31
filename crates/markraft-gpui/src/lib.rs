@@ -1638,6 +1638,16 @@ impl EditorView {
         markraft_core::composition::is_composing(&self.state)
     }
 
+    /// Whether part of the document is scrolled out above the view's top edge,
+    /// and whether part of it is below the bottom one, as of the last frame.
+    pub fn scrolled_out(&self) -> (bool, bool) {
+        let above = -self.scroll.offset().y;
+        (
+            above > px(0.5),
+            self.scroll.max_offset().y - above > px(0.5),
+        )
+    }
+
     /// Height at the most recently laid-out width, including editor padding.
     /// `None` before the first paint.
     ///

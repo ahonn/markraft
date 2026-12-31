@@ -2736,6 +2736,8 @@ impl Render for WorkspaceView {
             .flex_col()
             .bg(if self.look.inset() {
                 self.look.chrome.window
+            } else if self.is_translucent() {
+                style.background.opacity(crate::look::TRANSLUCENT_TINT)
             } else {
                 style.background
             })
@@ -3091,6 +3093,8 @@ impl Render for WorkspaceView {
         // one, as deep as the bar, keeps the title or count legible. The long one ends
         // where the note's padding does, so neither the first line at the note's start
         // nor the last at its end, or above the footer in a note that fits, is dimmed.
+        // Over a translucent ground the fades would show as bands of their own, so
+        // there each is drawn only while it has text to fade.
         let mut clear = style.background;
         clear.a = 0.;
         let radius = self.look.frame.note_radius;
@@ -3107,6 +3111,11 @@ impl Render for WorkspaceView {
                 linear_color_stop(style.background, 1.),
             ))
         };
+        let (fade_top, fade_bottom) = if self.is_translucent() {
+            self.editor().read(cx).scrolled_out()
+        } else {
+            (true, true)
+        };
         let note = div()
             .debug_selector(|| "note".into())
             .size_full()
@@ -3115,12 +3124,14 @@ impl Render for WorkspaceView {
             // Over the editor, which still owns the keyboard: its own placeholder
             // would otherwise invite writing into a file that takes none.
             .children(self.unreadable_file(cx))
-            .child(fade(style.top_overlay + style.padding, true))
-            .when(!inset, |note| {
-                note.child(fade(style.top_overlay, true))
-                    .child(fade(style.bottom_overlay, false))
+            .when(fade_top, |note| {
+                note.child(fade(style.top_overlay + style.padding, true))
+                    .when(!inset, |note| note.child(fade(style.top_overlay, true)))
             })
-            .child(fade(style.bottom_overlay + style.padding, false));
+            .when(fade_bottom, |note| {
+                note.when(!inset, |note| note.child(fade(style.bottom_overlay, false)))
+                    .child(fade(style.bottom_overlay + style.padding, false))
+            });
         let note = if inset {
             let frame = self.look.frame;
             div()

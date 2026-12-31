@@ -79,6 +79,8 @@ pub struct Preferences {
     pub menu_bar_icon: bool,
     /// The note window is left out of screenshots, recordings and shared screens.
     pub hide_from_capture: bool,
+    /// What is behind the note window shows through its background, blurred.
+    pub translucent: bool,
     /// The commands whose shortcuts differ from the defaults; see [`crate::shortcuts`].
     pub shortcuts: ShortcutOverrides,
 }
@@ -102,6 +104,7 @@ impl Default for Preferences {
             follow_pointer: false,
             menu_bar_icon: true,
             hide_from_capture: false,
+            translucent: false,
             shortcuts: ShortcutOverrides::new(),
         }
     }
@@ -130,6 +133,7 @@ impl Preferences {
             follow_pointer: false,
             menu_bar_icon: true,
             hide_from_capture: false,
+            translucent: false,
             shortcuts: ShortcutOverrides::new(),
         }
     }
@@ -204,6 +208,7 @@ pub enum Pref {
     FollowPointer(bool),
     MenuBarIcon(bool),
     HideFromCapture(bool),
+    Translucent(bool),
     OrderedDelimiter(OrderedDelimiter),
     HardBreak(HardBreakStyle),
     /// The settings page on screen, remembered for the next time the window opens.
@@ -246,6 +251,7 @@ impl Pref {
             Pref::FollowPointer(on) => preferences.follow_pointer = on,
             Pref::MenuBarIcon(on) => preferences.menu_bar_icon = on,
             Pref::HideFromCapture(on) => preferences.hide_from_capture = on,
+            Pref::Translucent(on) => preferences.translucent = on,
             Pref::OrderedDelimiter(delimiter) => preferences.editor.ordered_delimiter = delimiter,
             Pref::HardBreak(style) => preferences.editor.hard_break = style,
             Pref::SettingsPage(page) => preferences.settings_page = page,
@@ -587,6 +593,7 @@ mod tests {
             follow_pointer: true,
             menu_bar_icon: false,
             hide_from_capture: true,
+            translucent: true,
             shortcuts: ShortcutOverrides::from([("bold".into(), vec!["cmd-j".into()])]),
         }
     }
@@ -750,6 +757,7 @@ mod tests {
             Pref::FollowPointer(changed.follow_pointer),
             Pref::MenuBarIcon(changed.menu_bar_icon),
             Pref::HideFromCapture(changed.hide_from_capture),
+            Pref::Translucent(changed.translucent),
             Pref::OrderedDelimiter(editor.ordered_delimiter),
             Pref::HardBreak(editor.hard_break),
             Pref::SettingsPage(changed.settings_page.clone()),

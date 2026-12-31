@@ -188,6 +188,24 @@ impl NativeWindow {
         })
     }
 
+    /// Draw the window's native material light or dark, or as the system is.
+    pub fn set_appearance(&self, dark: Option<bool>) {
+        let name = dark.map(|dark| {
+            objc2_foundation::NSString::from_str(if dark {
+                "NSAppearanceNameDarkAqua"
+            } else {
+                "NSAppearanceNameAqua"
+            })
+        });
+        unsafe {
+            let appearance: *mut AnyObject = match &name {
+                Some(name) => msg_send![objc2::class!(NSAppearance), appearanceNamed: &**name],
+                None => ptr::null_mut(),
+            };
+            let _: () = msg_send![self.window, setAppearance: appearance];
+        }
+    }
+
     /// Give the window a content height of `height`, keeping its top edge where
     /// space allows and keeping it inside the screen's visible area. An animation
     /// runs to its end inside this call.

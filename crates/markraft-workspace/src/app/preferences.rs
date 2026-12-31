@@ -124,6 +124,11 @@ impl WorkspaceView {
         {
             self.feedback.set_platform_error(Some(error));
         }
+        if before.translucent != now.translucent
+            || now.translucent && before.editor.dark_mode != now.editor.dark_mode
+        {
+            self.apply_translucency(window, cx);
+        }
         if before.menu_bar_icon != now.menu_bar_icon
             && let Some(platform) = &self.platform
             && let Err(error) = platform.set_menu_bar_icon(now.menu_bar_icon)

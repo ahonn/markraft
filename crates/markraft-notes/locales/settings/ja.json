@@ -6,6 +6,7 @@
     "auto": "自動",
     "light": "ライト",
     "dark": "ダーク",
+    "translucent": "ウインドウを半透明にする",
     "show-on-open": "開いたときに表示",
     "last-note": "前回のノート",
     "new-note-option": "新規ノート",
