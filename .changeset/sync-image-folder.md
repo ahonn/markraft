@@ -2,4 +2,4 @@
 default: minor
 ---
 
-Set the image folder from Obsidian's attachment folder in Settings.
+Save images in the folder your Obsidian vault uses.

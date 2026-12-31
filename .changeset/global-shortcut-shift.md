@@ -2,4 +2,4 @@
 default: patch
 ---
 
-Keep Shift in a global shortcut recorded with a digit or a symbol.
+Keep Shift when you record a global shortcut such as ⌃⇧1.
