@@ -161,6 +161,21 @@ impl WorkspaceView {
             self.new_note(window, cx);
         }
     }
+    /// Show the note that storage knows by `id`. Whether it is on screen now: it is
+    /// not when the library has no such note, or while the workspace closes or
+    /// reloads.
+    pub fn open_note(
+        &mut self,
+        id: &markraft_notes::NoteId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if self.closing || self.is_reloading() || self.notes.library.note(id.as_str()).is_none() {
+            return false;
+        }
+        self.select_note(id.as_str(), window, cx);
+        self.notes.library.active_id == id.as_str()
+    }
     pub fn open_files(&mut self, paths: Vec<PathBuf>, window: &mut Window, cx: &mut Context<Self>) {
         if !self.closing {
             self.open_paths(paths, window, cx);
@@ -403,6 +418,31 @@ mod tests {
                 view.prepare_close(window, cx, |result, _, _| assert!(result.is_ok()));
                 assert!(view.is_closed());
             });
+        });
+    }
+
+    #[gpui::test]
+    fn a_host_opens_a_note_by_its_id(cx: &mut gpui::TestAppContext) {
+        let mut h = open(cx, |_| {});
+        h.type_text("The first note");
+        h.cx.update(|window, cx| {
+            h.app.update(cx, |view, cx| {
+                let active = |view: &super::WorkspaceView| {
+                    markraft_notes::NoteId::new(view.notes.library.active_id.clone())
+                };
+                let first = active(view);
+                view.create_note(window, cx);
+                assert_ne!(active(view), first);
+                assert!(view.open_note(&first, window, cx));
+                assert_eq!(active(view), first);
+                assert!(
+                    view.open_note(&first, window, cx),
+                    "it is on screen already"
+                );
+                let unknown = markraft_notes::NoteId::new("unknown");
+                assert!(!view.open_note(&unknown, window, cx));
+                assert_eq!(active(view), first);
+            })
         });
     }
 
