@@ -1,3 +1,9 @@
+## 1.3.0 (2027-01-01)
+
+### Features
+
+- Let a host show one note of the embedded workspace by its ID.
+
 ## 1.2.0 (2026-12-31)
 
 ### Features
